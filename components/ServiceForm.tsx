@@ -1,7 +1,25 @@
-
 import React, { useState, useMemo, useEffect } from 'react';
-import { ServiceRecord, SongStats, ServiceDraft } from '../types';
+import {
+  ServiceDraft,
+  ServiceRecord,
+  ServiceSongEntry,
+  SongStats,
+} from '../types';
 import { isGroupHeaderOrMarker } from '../utils/praiseCategories';
+import {
+  CATEGORIES_2018,
+  CATEGORIES_2027,
+  CIAS_CATALOG_LIST,
+  extractCustomAvulsosFromCollection,
+  formatDualPipeDisplay,
+  getCategoryCias,
+  getIntegratedItemSearchScore,
+  INTEGRATED_MUSIC_CATALOG,
+  matchesIntegratedItemSearch,
+  normalizePraiseText,
+  resolveRecordSongUsages,
+  resolveSongEntryFromText,
+} from '../utils/praiseCatalog';
 import { DAY_NAMES_SHORT, DAY_NAMES_FULL, parseLocalDate, normalizeServiceDescription } from '../utils/dateUtils';
 
 const Label = ({ children }: { children?: React.ReactNode }) => (
@@ -21,8 +39,11 @@ interface SelectedGateWorker {
 
 interface Props {
   onSave: (record: Omit<ServiceRecord, 'id'>) => void;
+  history: ServiceRecord[];
   songStats: Record<string, SongStats>;
   fullSongList: string[];
+  praiseCollection2027?: string[];
+  customSongs?: string[];
   workers: string[];
   onRegisterNewSong: (song: string) => void;
   draft: ServiceDraft;
@@ -31,20 +52,44 @@ interface Props {
   onCancelEdit: () => void;
 }
 
-const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers, onRegisterNewSong, draft, setDraft, editingId, onCancelEdit }) => {
+type PickerFilterMode = 'all' | 'cat2018' | 'cat2027' | 'cias' | 'avulsos';
+
+interface PickerCandidate {
+  id: string;
+  displayLabel: string;
+  subInfo?: string;
+  originTag: string;
+  originTagClass: string;
+  entry: ServiceSongEntry;
+  score: number;
+  sortNum: number;
+}
+
+const ServiceForm: React.FC<Props> = ({
+  onSave,
+  history,
+  fullSongList,
+  customSongs = [],
+  workers,
+  onRegisterNewSong,
+  draft,
+  setDraft,
+  editingId,
+}) => {
+  const [filterMode, setFilterMode] = useState<PickerFilterMode>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [inputValue, setInputValue] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [pendingSong, setPendingSong] = useState<{
-    name: string, 
-    diff: number | null, 
-    lastDate: string | null,
-    count: number,
-    history: string[]
+    entry: ServiceSongEntry;
+    diff: number | null;
+    lastDate: string | null;
+    consolidatedCount: number;
+    occurrences: { date: string; edition: string }[];
   } | null>(null);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
 
-  // Estado interno para múltiplos obreiros no portão
   const [selectedGateWorkers, setSelectedGateWorkers] = useState<SelectedGateWorker[]>([]);
 
   const dayOfWeekNames = DAY_NAMES_SHORT;
@@ -59,36 +104,34 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
     let specialBg = '';
     let specialBorder = '';
     let specialTextColor = '';
-    
-    if (dayIndex === 1) { 
-      specialName = 'Glorificação'; 
-      specialColor = 'bg-indigo-600'; 
+
+    if (dayIndex === 1) {
+      specialName = 'Glorificação';
+      specialColor = 'bg-indigo-600';
       specialEmoji = '🎤';
       specialBg = 'bg-indigo-50/80';
       specialBorder = 'border-indigo-100';
       specialTextColor = 'text-indigo-700';
-    }
-    else if (dayIndex === 3) { 
-      specialName = 'Senhoras'; 
-      specialColor = 'bg-rose-500'; 
+    } else if (dayIndex === 3) {
+      specialName = 'Senhoras';
+      specialColor = 'bg-rose-500';
       specialEmoji = '🌸';
       specialBg = 'bg-rose-50/80';
       specialBorder = 'border-rose-100';
       specialTextColor = 'text-rose-700';
-    }
-    else if (dayIndex === 4) { 
-      specialName = 'Oração'; 
-      specialColor = 'bg-amber-500'; 
+    } else if (dayIndex === 4) {
+      specialName = 'Oração';
+      specialColor = 'bg-amber-500';
       specialEmoji = '🙏';
       specialBg = 'bg-amber-50/80';
       specialBorder = 'border-amber-100';
       specialTextColor = 'text-amber-700';
     }
 
-    return { 
-      name: dayOfWeekNames[dayIndex], 
-      fullName: fullDayNames[dayIndex], 
-      isSunday: dayIndex === 0, 
+    return {
+      name: dayOfWeekNames[dayIndex],
+      fullName: fullDayNames[dayIndex],
+      isSunday: dayIndex === 0,
       isMonday: dayIndex === 1,
       isWednesday: dayIndex === 3,
       isThursday: dayIndex === 4,
@@ -97,11 +140,10 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
       specialEmoji,
       specialBg,
       specialBorder,
-      specialTextColor
+      specialTextColor,
     };
   }, [draft.date]);
 
-  // Sincroniza o estado interno do portão ao carregar/editar rascunho
   useEffect(() => {
     if (draft.roles.gate) {
       const parts = draft.roles.gate.split(', ');
@@ -123,15 +165,46 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
     }
   }, [draft.date, draft.description, editingId]);
 
+  const activeCategories = useMemo(() => {
+    if (filterMode === 'cat2018') return CATEGORIES_2018;
+    if (filterMode === 'cat2027') return CATEGORIES_2027;
+    return [];
+  }, [filterMode]);
+
+  const customAvulsosList = useMemo(
+    () => extractCustomAvulsosFromCollection(fullSongList, customSongs),
+    [fullSongList, customSongs]
+  );
+
+  // Mapa consolidado de histórico por musicId (cruzando 2018, 2027 e listas integradas)
+  const usageLookup = useMemo(() => {
+    const byMusicId = new Map<string, { date: string; edition: string }[]>();
+
+    history.forEach(record => {
+      if (!record.date) return;
+      const usages = resolveRecordSongUsages(record);
+      usages.forEach(u => {
+        if (u.edition === 'group') return;
+        const prevMus = byMusicId.get(u.musicId) || [];
+        prevMus.push({ date: record.date, edition: u.edition });
+        byMusicId.set(u.musicId, prevMus);
+      });
+    });
+
+    byMusicId.forEach(list => list.sort((a, b) => b.date.localeCompare(a.date)));
+
+    return { byMusicId };
+  }, [history]);
+
   const updateRole = (role: keyof typeof draft.roles, name: string) => {
     setDraft(prev => ({ ...prev, roles: { ...prev.roles, [role]: name } }));
   };
 
   const updateAttendance = (field: keyof typeof draft.attendance, val: string) => {
     const num = parseInt(val) || 0;
-    setDraft(prev => ({ 
-      ...prev, 
-      attendance: { ...prev.attendance, [field]: num } 
+    setDraft(prev => ({
+      ...prev,
+      attendance: { ...prev.attendance, [field]: num },
     }));
   };
 
@@ -140,18 +213,18 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
     if (draft.description === 'EBD') {
       const totalMembers = (att.ebdMembersAdult || 0) + (att.ebdMembersCias || 0);
       const totalVisitors = (att.ebdVisitorsAdult || 0) + (att.ebdVisitorsCias || 0);
-      return { 
-        totalMembers, 
-        totalVisitors, 
-        grandTotal: totalMembers + totalVisitors 
+      return {
+        totalMembers,
+        totalVisitors,
+        grandTotal: totalMembers + totalVisitors,
       };
     } else {
       const members = att.members || 0;
       const visitors = att.visitors || 0;
-      return { 
-        totalMembers: members, 
-        totalVisitors: visitors, 
-        grandTotal: members + visitors 
+      return {
+        totalMembers: members,
+        totalVisitors: visitors,
+        grandTotal: members + visitors,
       };
     }
   }, [draft.attendance, draft.description]);
@@ -170,14 +243,20 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
   };
 
   const handleToggleAlpendre = (name: string) => {
-    const newList = selectedGateWorkers.map(w => w.name === name ? { ...w, isAlpendre: !w.isAlpendre } : w);
+    const newList = selectedGateWorkers.map(w => (w.name === name ? { ...w, isAlpendre: !w.isAlpendre } : w));
     setSelectedGateWorkers(newList);
     syncGateString(newList);
   };
 
   const syncGateString = (list: SelectedGateWorker[]) => {
-    const gateStr = list.map(w => w.isAlpendre ? `${w.name} (Alpendre)` : w.name).join(', ');
+    const gateStr = list.map(w => (w.isAlpendre ? `${w.name} (Alpendre)` : w.name)).join(', ');
     updateRole('gate', gateStr);
+  };
+
+  const handleSelectFilterMode = (mode: PickerFilterMode) => {
+    setFilterMode(mode);
+    setSelectedCategory('ALL');
+    setShowSuggestions(true);
   };
 
   const handleShareHinosOnly = () => {
@@ -186,14 +265,32 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
     const dateStr = d
       ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
       : draft.date;
-    const text = `🎶 *LISTA DE LOUVORES - ${dateStr}*\n\n` + 
-      draft.songs.map((s, i) => `${i + 1}. ${s}`).join('\n');
+    const text =
+      `🎶 *LISTA DE LOUVORES - ${dateStr}*\n\n` +
+      draft.songs
+        .map((s, i) => {
+          const entry = draft.songEntries?.[i];
+          const label =
+            entry?.edition === 'integrated' || entry?.edition === '2018' || entry?.edition === '2027'
+              ? formatDualPipeDisplay(s)
+              : s;
+          return `${i + 1}. ${label}`;
+        })
+        .join('\n');
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`);
   };
 
   const handleSave = () => {
+    const fallbackEdition = editingId ? (draft.collectionEdition || 'integrated') : 'integrated';
+    const finalEntries =
+      draft.songEntries && draft.songEntries.length === draft.songs.length
+        ? draft.songEntries
+        : draft.songs.map(s => resolveSongEntryFromText(s, fallbackEdition));
+
     const finalDraft: ServiceDraft = {
       ...draft,
+      collectionEdition: fallbackEdition,
+      songEntries: finalEntries,
       description: normalizeServiceDescription(draft.date, draft.description),
     };
     if (dateInfo.isThursday) {
@@ -203,73 +300,317 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
     setShowSuccessModal(true);
   };
 
-  const checkAndAddSong = (songName: string) => {
-    const name = songName.trim();
-    if (!name) return;
-
-    // Se for organizador de grupo (ex: GRUPO DE LOUVOR, GRUPO DE SENHORAS, GRUPO DE JOVENS),
-    // adiciona direto na lista sem checar repetição nem alertar
-    if (isGroupHeaderOrMarker(name)) {
-      executeAdd(name);
-      return;
-    }
-
-    if (!fullSongList.includes(name)) onRegisterNewSong(name);
-    
-    const stats = songStats[name];
-    if (stats && stats.count > 0) {
-      let diffDays: number | null = null;
-      if (stats.lastDate) {
-        const lastDate = parseLocalDate(stats.lastDate);
-        if (lastDate) {
-          const today = new Date(); today.setHours(12, 0, 0, 0);
-          diffDays = Math.ceil(Math.abs(today.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
-        }
-      }
-      
-      setPendingSong({ 
-        name, 
-        diff: diffDays, 
-        lastDate: stats.lastDate,
-        count: stats.count,
-        history: stats.history || []
-      }); 
-      return;
-    }
-    executeAdd(name);
-  };
-
-  const executeAdd = (name: string) => {
-    setDraft(prev => ({ ...prev, songs: [...prev.songs, name] }));
+  const executeAddEntry = (entry: ServiceSongEntry) => {
+    setDraft(prev => {
+      const fallbackEdition = editingId ? (prev.collectionEdition || 'integrated') : 'integrated';
+      const prevEntries =
+        prev.songEntries && prev.songEntries.length === prev.songs.length
+          ? prev.songEntries
+          : prev.songs.map(s => resolveSongEntryFromText(s, fallbackEdition));
+      return {
+        ...prev,
+        songs: [...prev.songs, entry.label],
+        songEntries: [...prevEntries, entry],
+      };
+    });
     setInputValue('');
     setShowSuggestions(false);
     setPendingSong(null);
   };
 
-  const suggestions = useMemo(() => {
-    if (inputValue.length < 1) return [];
-    const lowerInput = inputValue.toLowerCase();
-    return fullSongList
-      .filter(s => s.toLowerCase().includes(lowerInput))
-      .sort((a, b) => {
-        const isCiasA = a.startsWith('(CIAS)');
-        const isCiasB = b.startsWith('(CIAS)');
-        if (isCiasA !== isCiasB) return isCiasA ? 1 : -1;
-        return a.localeCompare(b, undefined, { numeric: true });
-      })
-      .slice(0, 30);
-  }, [inputValue, fullSongList]);
+  const checkAndAddEntry = (entry: ServiceSongEntry) => {
+    if (entry.edition === 'group') {
+      executeAddEntry(entry);
+      return;
+    }
 
-  const onDragStart = (item: string, index: number) => setDraggedIndex(index);
+    if (entry.edition === 'avulso') {
+      const clean = entry.label.trim();
+      if (!fullSongList.includes(clean)) {
+        onRegisterNewSong(clean);
+      }
+    }
+
+    const musList = entry.musicId ? usageLookup.byMusicId.get(entry.musicId) || [] : [];
+
+    if (musList.length > 0) {
+      const latestDate = musList[0]?.date || null;
+      let diffDays: number | null = null;
+      if (latestDate) {
+        const lastDate = parseLocalDate(latestDate);
+        if (lastDate) {
+          const today = new Date();
+          today.setHours(12, 0, 0, 0);
+          diffDays = Math.ceil(Math.abs(today.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
+        }
+      }
+
+      setPendingSong({
+        entry,
+        diff: diffDays,
+        lastDate: latestDate,
+        consolidatedCount: musList.length,
+        occurrences: musList,
+      });
+      return;
+    }
+
+    executeAddEntry(entry);
+  };
+
+  const checkAndAddSong = (songName: string) => {
+    const rawName = songName.trim();
+    if (!rawName) return;
+
+    if (isGroupHeaderOrMarker(rawName)) {
+      executeAddEntry({
+        edition: 'group',
+        musicId: `GROUP:${normalizePraiseText(rawName)}`,
+        number: null,
+        title: rawName,
+        category: 'ORGANIZADOR',
+        label: rawName,
+      });
+      return;
+    }
+
+    const resolved = resolveSongEntryFromText(rawName, 'integrated');
+    checkAndAddEntry(resolved);
+  };
+
+  const suggestions: PickerCandidate[] = useMemo(() => {
+    const hasQuery = inputValue.trim().length > 0;
+    const isCatMode = filterMode === 'cat2018' || filterMode === 'cat2027';
+    if (!hasQuery && filterMode === 'all') return [];
+
+    const results: PickerCandidate[] = [];
+
+    if (filterMode === 'all' || isCatMode) {
+      INTEGRATED_MUSIC_CATALOG.forEach((item, idx) => {
+        if (filterMode === 'cat2018') {
+          if (item.number2018 === null) return;
+          if (selectedCategory !== 'ALL' && item.category2018 !== selectedCategory) return;
+        }
+        if (filterMode === 'cat2027') {
+          if (item.number2027 === null) return;
+          if (selectedCategory !== 'ALL' && item.category2027 !== selectedCategory) return;
+        }
+        if (hasQuery && !matchesIntegratedItemSearch(item, inputValue)) return;
+
+        const isShared = item.number2018 !== null && item.number2027 !== null;
+        const originTag = isShared
+          ? '2018 / 2027'
+          : item.isExclusive2027
+          ? 'Novo 2027'
+          : 'Exclusivo 2018';
+        const originTagClass = isShared
+          ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+          : item.isExclusive2027
+          ? 'bg-sky-50 text-sky-700 border-sky-200'
+          : 'bg-slate-100 text-slate-600 border-slate-200';
+
+        const categoryHint =
+          filterMode === 'cat2018'
+            ? item.category2018
+            : filterMode === 'cat2027'
+            ? item.category2027
+            : item.category2027 || item.category2018;
+
+        const entry: ServiceSongEntry = isShared
+          ? {
+              edition: 'integrated',
+              catalogEntryId: `c27:${item.number2027}`,
+              musicId: item.musicId,
+              number: item.number2027,
+              title: item.title,
+              category: item.category2027 || item.category2018 || '',
+              label: item.displayLabel,
+            }
+          : item.number2027 !== null
+          ? {
+              edition: '2027',
+              catalogEntryId: `c27:${item.number2027}`,
+              musicId: item.musicId,
+              number: item.number2027,
+              title: item.title,
+              category: item.category2027 || '',
+              label: item.displayLabel,
+            }
+          : {
+              edition: '2018',
+              catalogEntryId: `c18:${item.number2018}`,
+              musicId: item.musicId,
+              number: item.number2018,
+              title: item.title,
+              category: item.category2018 || '',
+              label: item.displayLabel,
+            };
+
+        const sortNum =
+          filterMode === 'cat2027'
+            ? item.number2027 ?? 99999
+            : item.number2018 !== null
+            ? item.number2018
+            : 10000 + (item.number2027 ?? idx);
+
+        results.push({
+          id: item.musicId,
+          displayLabel: item.displayLabel,
+          subInfo: categoryHint || undefined,
+          originTag,
+          originTagClass,
+          entry,
+          score: hasQuery ? getIntegratedItemSearchScore(item, inputValue) : 0,
+          sortNum,
+        });
+      });
+
+      // Na busca livre geral, também localiza rapidamente CIAS e Avulsos cadastrados
+      if (filterMode === 'all' && hasQuery) {
+        const qNorm = normalizePraiseText(inputValue);
+        const qNum = /^\d+$/.test(inputValue.trim()) ? parseInt(inputValue.trim(), 10) : null;
+        CIAS_CATALOG_LIST.forEach(raw => {
+          const m = raw.match(/^\(CIAS\)\s*(\d+)\s*[-–—]\s*(.+)$/i);
+          const num = m ? parseInt(m[1], 10) : 999;
+          const title = m ? m[2].trim() : raw;
+          if (normalizePraiseText(raw).includes(qNorm) || (qNum !== null && num === qNum)) {
+            results.push({
+              id: `cias:${num}`,
+              displayLabel: raw,
+              subInfo: getCategoryCias(num),
+              originTag: 'CIAS',
+              originTagClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+              entry: {
+                edition: 'cias',
+                catalogEntryId: `cias:${num}`,
+                musicId: `CIAS:${num}`,
+                number: num,
+                title,
+                category: getCategoryCias(num),
+                label: raw,
+              },
+              score: 100 + (qNum === num ? 1 : 10),
+              sortNum: 20000 + num,
+            });
+          }
+        });
+
+        customAvulsosList.forEach(av => {
+          if (normalizePraiseText(av).includes(qNorm)) {
+            results.push({
+              id: `av:${av}`,
+              displayLabel: av,
+              subInfo: 'Cântico Avulso',
+              originTag: 'Avulso',
+              originTagClass: 'bg-amber-50 text-amber-700 border-amber-200',
+              entry: {
+                edition: 'avulso',
+                musicId: `CUSTOM:${normalizePraiseText(av)}`,
+                number: null,
+                title: av,
+                category: 'AVULSOS',
+                label: av,
+              },
+              score: 150,
+              sortNum: 30000,
+            });
+          }
+        });
+      }
+    } else if (filterMode === 'cias') {
+      const qNorm = normalizePraiseText(inputValue);
+      const qNum = /^\d+$/.test(inputValue.trim()) ? parseInt(inputValue.trim(), 10) : null;
+      CIAS_CATALOG_LIST.forEach(raw => {
+        const m = raw.match(/^\(CIAS\)\s*(\d+)\s*[-–—]\s*(.+)$/i);
+        const num = m ? parseInt(m[1], 10) : 999;
+        const title = m ? m[2].trim() : raw;
+        if (!hasQuery || normalizePraiseText(raw).includes(qNorm) || (qNum !== null && num === qNum)) {
+          results.push({
+            id: `cias:${num}`,
+            displayLabel: raw,
+            subInfo: getCategoryCias(num),
+            originTag: 'CIAS',
+            originTagClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            entry: {
+              edition: 'cias',
+              catalogEntryId: `cias:${num}`,
+              musicId: `CIAS:${num}`,
+              number: num,
+              title,
+              category: getCategoryCias(num),
+              label: raw,
+            },
+            score: qNum === num ? 1 : 10,
+            sortNum: num,
+          });
+        }
+      });
+    } else {
+      const qNorm = normalizePraiseText(inputValue);
+      customAvulsosList.forEach((av, idx) => {
+        if (!hasQuery || normalizePraiseText(av).includes(qNorm)) {
+          results.push({
+            id: `av:${av}`,
+            displayLabel: av,
+            subInfo: 'Cântico Avulso',
+            originTag: 'Avulso',
+            originTagClass: 'bg-amber-50 text-amber-700 border-amber-200',
+            entry: {
+              edition: 'avulso',
+              musicId: `CUSTOM:${normalizePraiseText(av)}`,
+              number: null,
+              title: av,
+              category: 'AVULSOS',
+              label: av,
+            },
+            score: 10,
+            sortNum: idx,
+          });
+        }
+      });
+    }
+
+    return results
+      .sort((a, b) => {
+        if (a.score !== b.score) return a.score - b.score;
+        return a.sortNum - b.sortNum;
+      })
+      .slice(0, 50);
+  }, [inputValue, filterMode, selectedCategory, customAvulsosList]);
+
+  const onDragStart = (_item: string, index: number) => setDraggedIndex(index);
   const onDragOver = (e: React.DragEvent, index: number) => {
     e.preventDefault();
     if (draggedIndex === null || draggedIndex === index) return;
-    const newSongs = [...draft.songs];
-    const item = newSongs[draggedIndex];
-    newSongs.splice(draggedIndex, 1);
-    newSongs.splice(index, 0, item);
+    setDraft(prev => {
+      const fallbackEdition = editingId ? (prev.collectionEdition || 'integrated') : 'integrated';
+      const newSongs = [...prev.songs];
+      const baseEntries =
+        prev.songEntries && prev.songEntries.length === prev.songs.length
+          ? [...prev.songEntries]
+          : prev.songs.map(s => resolveSongEntryFromText(s, fallbackEdition));
+      const [movedSong] = newSongs.splice(draggedIndex, 1);
+      const [movedEntry] = baseEntries.splice(draggedIndex, 1);
+      newSongs.splice(index, 0, movedSong);
+      baseEntries.splice(index, 0, movedEntry);
+      return { ...prev, songs: newSongs, songEntries: baseEntries };
+    });
     setDraggedIndex(index);
-    setDraft(prev => ({ ...prev, songs: newSongs }));
+  };
+
+  const removeSongAt = (idxToRemove: number) => {
+    setDraft(prev => {
+      const fallbackEdition = editingId ? (prev.collectionEdition || 'integrated') : 'integrated';
+      const baseEntries =
+        prev.songEntries && prev.songEntries.length === prev.songs.length
+          ? prev.songEntries
+          : prev.songs.map(s => resolveSongEntryFromText(s, fallbackEdition));
+      return {
+        ...prev,
+        songs: prev.songs.filter((_, idx) => idx !== idxToRemove),
+        songEntries: baseEntries.filter((_, idx) => idx !== idxToRemove),
+      };
+    });
   };
 
   return (
@@ -337,7 +678,7 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
               )}
             </div>
 
-            <div className="space-y-4 pt-8 border-t border-slate-100">
+            <div className="space-y-4 pt-8 border-t border-slate-100 relative">
               <div className="flex justify-between items-center">
                 <Label>Hinos do Culto</Label>
                 {draft.songs.length > 0 && (
@@ -347,9 +688,89 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
                   </button>
                 )}
               </div>
+
+              {/* FILTRO INTEGRADO DE BUSCA (SEM PRÉ-SELEÇÃO OBRIGATÓRIA) */}
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                  <span className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
+                    Catálogo Integrado (2018 / 2027)
+                  </span>
+                  <span className="text-[9px] font-bold text-slate-400">
+                    Numeração: 2018 / 2027 • Histórico unificado por música
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: 'Todos (2018 / 2027)' },
+                      { id: 'cat2018', label: 'Categorias 2018' },
+                      { id: 'cat2027', label: 'Categorias 2027' },
+                      { id: 'cias', label: 'CIAS' },
+                      { id: 'avulsos', label: 'Avulsos' },
+                    ] as { id: PickerFilterMode; label: string }[]
+                  ).map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleSelectFilterMode(opt.id)}
+                      className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+                        filterMode === opt.id
+                          ? 'bg-slate-900 text-white shadow-xs'
+                          : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                {(filterMode === 'cat2018' || filterMode === 'cat2027') && (
+                  <select
+                    value={selectedCategory}
+                    onChange={e => {
+                      setSelectedCategory(e.target.value);
+                      setShowSuggestions(true);
+                    }}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[11px] font-black text-slate-700 outline-none focus:border-indigo-500"
+                  >
+                    <option value="ALL">
+                      Todas as Categorias ({filterMode === 'cat2018' ? '2018' : '2027'})
+                    </option>
+                    {activeCategories.map(cat => (
+                      <option key={cat.name} value={cat.name}>
+                        {cat.name} ({cat.min}–{cat.max})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
               <div className="flex gap-2">
-                <input type="text" value={inputValue} onChange={e => {setInputValue(e.target.value); setShowSuggestions(true);}} className="flex-1 px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm text-slate-900 outline-none focus:bg-white focus:border-indigo-500 transition-all placeholder:text-slate-300" placeholder="Hino ou Nº..." />
-                <button onClick={() => checkAndAddSong(inputValue)} className="bg-indigo-600 text-white w-14 h-14 rounded-2xl flex items-center justify-center active:scale-90 shadow-lg shrink-0"><span className="material-icons text-2xl">add</span></button>
+                <input
+                  type="text"
+                  value={inputValue}
+                  onFocus={() => setShowSuggestions(true)}
+                  onChange={e => {
+                    setInputValue(e.target.value);
+                    setShowSuggestions(true);
+                  }}
+                  placeholder={
+                    filterMode === 'cias'
+                      ? 'Buscar no CIAS (nº ou título)...'
+                      : filterMode === 'avulsos'
+                      ? 'Buscar ou digitar louvor avulso...'
+                      : 'Buscar por nº 2018, nº 2027 ou título...'
+                  }
+                  className="flex-1 px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm text-slate-900 outline-none focus:bg-white focus:border-indigo-500 transition-all placeholder:text-slate-300"
+                />
+                <button
+                  type="button"
+                  onClick={() => checkAndAddSong(inputValue)}
+                  className="bg-indigo-600 text-white w-14 h-14 rounded-2xl flex items-center justify-center active:scale-90 shadow-lg shrink-0"
+                >
+                  <span className="material-icons text-2xl">add</span>
+                </button>
               </div>
 
               {/* Atalhos Rápidos para Organização de Lista */}
@@ -382,61 +803,166 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
               </div>
 
               {showSuggestions && suggestions.length > 0 && (
-                <div className="absolute z-[250] w-[calc(100%-4rem)] md:w-[calc(100%-10rem)] bg-white shadow-2xl rounded-2xl overflow-hidden border border-slate-200 max-h-60 overflow-y-auto mt-1">
-                  {suggestions.map(s => (
-                    <div key={s} onMouseDown={() => checkAndAddSong(s)} className="p-4 hover:bg-slate-50 cursor-pointer border-b border-slate-50 font-bold text-xs flex justify-between items-center transition-colors">
-                      <span className={s.startsWith('(CIAS)') ? 'text-slate-400' : 'text-slate-900'}>{s}</span>
-                      <span className="material-icons text-indigo-500 text-sm">add_circle</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1 custom-scrollbar">
-                {draft.songs.map((s, i) => (
-                  <div
-                    key={`${s}-${i}`}
-                    draggable
-                    onDragStart={() => onDragStart(s, i)}
-                    onDragOver={(e) => onDragOver(e, i)}
-                    className={`flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-100 cursor-move transition-all ${
-                      draggedIndex === i ? 'opacity-30' : ''
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="material-icons text-slate-300 text-sm cursor-grab shrink-0">drag_indicator</span>
-                      <span className="font-bold text-slate-700 text-[13px] truncate">#{i + 1} {s}</span>
-                    </div>
+                <div className="relative z-[250] w-full bg-white shadow-2xl rounded-2xl overflow-hidden border border-slate-200 max-h-72 overflow-y-auto mt-1">
+                  <div className="px-4 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between sticky top-0 z-10">
+                    <span className="text-[9px] font-black uppercase tracking-wider text-slate-500">
+                      {suggestions.length} resultado(s) • Histórico consolidado exibido
+                    </span>
                     <button
-                      onClick={() => setDraft(prev => ({ ...prev, songs: prev.songs.filter((_, idx) => idx !== i) }))}
-                      className="text-slate-300 hover:text-rose-500 p-1 transition-colors shrink-0"
-                      title="Remover"
+                      type="button"
+                      onClick={() => setShowSuggestions(false)}
+                      className="text-[9px] font-black uppercase text-slate-400 hover:text-slate-700"
                     >
-                      <span className="material-icons text-lg">close</span>
+                      Fechar
                     </button>
                   </div>
-                ))}
+                  {suggestions.map(item => {
+                    const musHistory = item.entry.musicId
+                      ? usageLookup.byMusicId.get(item.entry.musicId) || []
+                      : [];
+                    const usageCount = musHistory.length;
+                    const lastDateRaw = musHistory[0]?.date || null;
+                    let isRecent = false;
+                    let formattedLast = '';
+                    if (lastDateRaw) {
+                      const d = parseLocalDate(lastDateRaw);
+                      if (d) {
+                        formattedLast = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(-2)}`;
+                        const today = new Date();
+                        today.setHours(12, 0, 0, 0);
+                        const diff = Math.ceil(Math.abs(today.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
+                        isRecent = diff <= 30;
+                      }
+                    }
+
+                    return (
+                      <div
+                        key={item.id}
+                        onMouseDown={() => checkAndAddEntry(item.entry)}
+                        className="p-3.5 hover:bg-slate-50 cursor-pointer border-b border-slate-50 font-bold text-xs flex justify-between items-center gap-2 transition-colors"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <span className={item.entry.edition === 'cias' ? 'text-slate-600 block truncate' : 'text-slate-900 block truncate'}>
+                            {item.displayLabel}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`text-[8px] font-black uppercase px-1.5 py-0.5 rounded border ${item.originTagClass}`}>
+                              {item.originTag}
+                            </span>
+                            {item.subInfo && (
+                              <span className="text-[9px] font-bold text-slate-400 uppercase truncate">
+                                {item.subInfo}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {usageCount > 0 ? (
+                            <span
+                              className={`text-[9px] font-black px-2 py-0.5 rounded-lg border ${
+                                isRecent
+                                  ? 'bg-rose-50 text-rose-600 border-rose-200'
+                                  : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                              }`}
+                            >
+                              {usageCount}x{formattedLast ? ` • ${formattedLast}` : ''}
+                            </span>
+                          ) : (
+                            <span className="text-[9px] font-black px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              Nunca cantado
+                            </span>
+                          )}
+                          <span className="material-icons text-indigo-500 text-sm shrink-0">add_circle</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1 custom-scrollbar">
+                {draft.songs.map((s, i) => {
+                  const fallbackEdition = editingId ? (draft.collectionEdition || 'integrated') : 'integrated';
+                  const entry = draft.songEntries?.[i] || resolveSongEntryFromText(s, fallbackEdition);
+                  const isPrincipal =
+                    entry.edition === 'integrated' || entry.edition === '2018' || entry.edition === '2027';
+                  const display = isPrincipal ? formatDualPipeDisplay(s) : s;
+                  const badgeText =
+                    entry.edition === 'integrated'
+                      ? '2018 / 2027'
+                      : entry.edition === '2027'
+                      ? 'Novo 2027'
+                      : entry.edition === '2018'
+                      ? 'Exclusivo 2018'
+                      : entry.edition === 'cias'
+                      ? 'CIAS'
+                      : entry.edition === 'avulso'
+                      ? 'Avulso'
+                      : null;
+                  const badgeColor =
+                    entry.edition === 'integrated'
+                      ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                      : entry.edition === '2027'
+                      ? 'bg-sky-50 text-sky-700 border-sky-200'
+                      : entry.edition === '2018'
+                      ? 'bg-slate-100 text-slate-600 border-slate-200'
+                      : entry.edition === 'cias'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-50 text-amber-700 border-amber-200';
+
+                  return (
+                    <div
+                      key={`${s}-${i}`}
+                      draggable
+                      onDragStart={() => onDragStart(s, i)}
+                      onDragOver={(e) => onDragOver(e, i)}
+                      className={`flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-100 cursor-move transition-all gap-2 ${
+                        draggedIndex === i ? 'opacity-30' : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <span className="material-icons text-slate-300 text-sm cursor-grab shrink-0">drag_indicator</span>
+                        <span className="font-bold text-slate-700 text-[13px] truncate">#{i + 1} {display}</span>
+                        {badgeText && (
+                          <span className={`text-[8px] font-black uppercase px-1.5 py-0.5 rounded border shrink-0 ${badgeColor}`}>
+                            {badgeText}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeSongAt(i)}
+                        className="text-slate-300 hover:text-rose-500 p-1 transition-colors shrink-0"
+                        title="Remover"
+                      >
+                        <span className="material-icons text-lg">close</span>
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
             <div className="space-y-6 pt-8 border-t border-slate-100">
               {dateInfo.specialName && (
                 <div className={`w-full py-4 px-6 ${dateInfo.specialBg} ${dateInfo.specialBorder} border rounded-2xl flex items-center justify-between shadow-sm animate-fadeIn mb-2`}>
-                   <div className="flex items-center gap-3">
-                     <span className="text-xl">{dateInfo.specialEmoji}</span>
-                     <span className={`text-[11px] font-black uppercase tracking-[0.2em] ${dateInfo.specialTextColor}`}>Culto de {dateInfo.specialName}</span>
-                   </div>
-                   <div className={`w-2 h-2 rounded-full ${dateInfo.specialColor} animate-pulse`}></div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-xl">{dateInfo.specialEmoji}</span>
+                    <span className={`text-[11px] font-black uppercase tracking-[0.2em] ${dateInfo.specialTextColor}`}>Culto de {dateInfo.specialName}</span>
+                  </div>
+                  <div className={`w-2 h-2 rounded-full ${dateInfo.specialColor} animate-pulse`}></div>
                 </div>
               )}
 
-              {/* SEÇÃO PORTÃO (Múltiplos + Alpendre) */}
+              {/* SEÇÃO PORTÃO */}
               <div className="flex flex-col space-y-4">
                 <Label>Portão</Label>
                 <div className="flex gap-2">
                   <FormInput className="flex-1">
-                    <select 
-                      value="" 
-                      onChange={e => handleAddGateWorker(e.target.value)} 
+                    <select
+                      value=""
+                      onChange={e => handleAddGateWorker(e.target.value)}
                       className="w-full bg-transparent font-black text-base text-slate-900 text-center outline-none cursor-pointer py-2"
                     >
                       <option value="">Adicionar Obreiro...</option>
@@ -444,8 +970,7 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
                     </select>
                   </FormInput>
                 </div>
-                
-                {/* Lista de Obreiros Selecionados no Portão */}
+
                 <div className="space-y-2">
                   {selectedGateWorkers.map(w => (
                     <div key={w.name} className="flex items-center justify-between p-3 bg-slate-50 border border-slate-100 rounded-2xl animate-fadeIn">
@@ -456,13 +981,15 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
                         )}
                       </div>
                       <div className="flex items-center gap-2">
-                        <button 
+                        <button
+                          type="button"
                           onClick={() => handleToggleAlpendre(w.name)}
                           className={`px-3 py-1.5 rounded-xl font-black text-[8px] uppercase tracking-widest transition-all ${w.isAlpendre ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-500'}`}
                         >
                           ALPENDRE
                         </button>
-                        <button 
+                        <button
+                          type="button"
                           onClick={() => handleRemoveGateWorker(w.name)}
                           className="w-8 h-8 flex items-center justify-center text-slate-300 hover:text-rose-500"
                         >
@@ -519,10 +1046,10 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
               )}
             </div>
 
-            {/* SEÇÃO FREQUÊNCIA DE CULTO (Movida para depois do Texto Bíblico) */}
+            {/* SEÇÃO FREQUÊNCIA DE CULTO */}
             <div className="space-y-6 pt-8 border-t border-slate-100">
               <Label>Frequência de Culto</Label>
-              
+
               {draft.description === 'EBD' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-4">
@@ -599,20 +1126,23 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
                   <span className="material-icons text-4xl">info</span>
                 </div>
               )}
-              
-              <h3 className="text-2xl font-black text-slate-900 mb-2 uppercase tracking-tighter">
+
+              <h3 className="text-2xl font-black text-slate-900 mb-1 uppercase tracking-tighter">
                 {pendingSong.diff !== null && pendingSong.diff <= 30 ? 'Hino Recorrente' : 'Hino já Cantado'}
               </h3>
-              
+              <p className="text-xs font-bold text-slate-500 uppercase mb-6">{pendingSong.entry.label}</p>
+
               <div className="mb-8 space-y-4 w-full">
-                <div className="flex justify-center gap-4">
-                  <div className="bg-slate-50 px-4 py-2 rounded-2xl border border-slate-100">
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Total</p>
-                    <p className="text-xl font-black text-slate-900">{pendingSong.count}x</p>
+                <div className="flex flex-wrap justify-center gap-3">
+                  <div className="bg-indigo-50 px-5 py-2.5 rounded-2xl border border-indigo-100">
+                    <p className="text-[9px] font-black text-indigo-400 uppercase tracking-widest mb-1">
+                      Histórico Consolidado
+                    </p>
+                    <p className="text-xl font-black text-indigo-700">{pendingSong.consolidatedCount}x</p>
                   </div>
                   {pendingSong.diff !== null && (
-                    <div className={`${pendingSong.diff <= 30 ? 'bg-rose-50 border-rose-100' : 'bg-indigo-50 border-indigo-100'} px-4 py-2 rounded-2xl border`}>
-                      <p className={`text-[10px] font-black ${pendingSong.diff <= 30 ? 'text-rose-400' : 'text-indigo-400'} uppercase tracking-widest mb-1`}>Última vez</p>
+                    <div className={`${pendingSong.diff <= 30 ? 'bg-rose-50 border-rose-100' : 'bg-indigo-50 border-indigo-100'} px-5 py-2.5 rounded-2xl border`}>
+                      <p className={`text-[9px] font-black ${pendingSong.diff <= 30 ? 'text-rose-400' : 'text-indigo-400'} uppercase tracking-widest mb-1`}>Última vez</p>
                       <p className={`text-xl font-black ${pendingSong.diff <= 30 ? 'text-rose-600' : 'text-indigo-600'}`}>{pendingSong.diff} dias</p>
                     </div>
                   )}
@@ -621,26 +1151,28 @@ const ServiceForm: React.FC<Props> = ({ onSave, songStats, fullSongList, workers
                 <div className="bg-slate-50 rounded-3xl p-6 border border-slate-100 w-full">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Histórico de Datas</p>
                   <div className="grid grid-cols-2 gap-2">
-                    {pendingSong.history.slice(0, 6).map((date, idx) => {
-                      const d = parseLocalDate(date);
+                    {pendingSong.occurrences.slice(0, 6).map((occ, idx) => {
+                      const d = parseLocalDate(occ.date);
                       const formatted = d
                         ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
-                        : date;
+                        : occ.date;
+                      const originLabel = occ.edition === 'integrated' ? 'Integrada' : occ.edition.toUpperCase();
                       return (
-                        <div key={idx} className="bg-white px-3 py-2 rounded-xl border border-slate-100 text-[11px] font-bold text-slate-600">
-                          {formatted}
+                        <div key={idx} className="bg-white px-3 py-2 rounded-xl border border-slate-100 text-[11px] font-bold text-slate-600 flex items-center justify-between">
+                          <span>{formatted}</span>
+                          <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">{originLabel}</span>
                         </div>
                       );
                     })}
                   </div>
-                  {pendingSong.history.length > 6 && (
-                    <p className="mt-3 text-[9px] font-black text-slate-300 uppercase tracking-widest">+ {pendingSong.history.length - 6} outras vezes</p>
+                  {pendingSong.occurrences.length > 6 && (
+                    <p className="mt-3 text-[9px] font-black text-slate-300 uppercase tracking-widest">+ {pendingSong.occurrences.length - 6} outras vezes</p>
                   )}
                 </div>
               </div>
 
               <div className="w-full flex flex-col gap-3">
-                <button onClick={() => executeAdd(pendingSong.name)} className="w-full py-5 bg-indigo-600 text-white font-black rounded-3xl shadow-xl active:scale-95 transition-all">ADICIONAR MESMO ASSIM</button>
+                <button onClick={() => executeAddEntry(pendingSong.entry)} className="w-full py-5 bg-indigo-600 text-white font-black rounded-3xl shadow-xl active:scale-95 transition-all">ADICIONAR MESMO ASSIM</button>
                 <button onClick={() => setPendingSong(null)} className="w-full py-4 text-slate-400 font-black uppercase text-[10px] tracking-widest">CANCELAR</button>
               </div>
             </div>

@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
-import { ServiceRecord } from '../types';
+import { ServiceOriginEdition, ServiceRecord } from '../types';
 import { ReportModal } from './ReportModal';
 import { DAY_NAMES_SHORT, parseLocalDate, normalizeServiceDescription } from '../utils/dateUtils';
+import { CATALOG_2027, matchesSongSearch } from '../utils/praiseCatalog';
 
 interface Props {
   history: ServiceRecord[];
@@ -33,6 +34,7 @@ const HistoryList: React.FC<Props> = ({
   const [filterWorker, setFilterWorker] = useState('');
   const [filterSong, setFilterSong] = useState('');
   const [filterType, setFilterType] = useState('');
+  const [filterEdition, setFilterEdition] = useState<'' | ServiceOriginEdition>('');
 
   const [isFiltersExpanded, setIsFiltersExpanded] = useState(false);
   const [ignoredGaps, setIgnoredGaps] = useState<string[]>(() => {
@@ -78,6 +80,7 @@ const HistoryList: React.FC<Props> = ({
     setFilterWorker('');
     setFilterSong('');
     setFilterType('');
+    setFilterEdition('');
     if (onClearExternalFilter) onClearExternalFilter();
   };
 
@@ -130,7 +133,7 @@ const HistoryList: React.FC<Props> = ({
           normalizedDesc.toLowerCase().includes(lowerSearch) ||
           badge?.label.toLowerCase().includes(lowerSearch) ||
           Object.values(r.roles).some(v => String(v).toLowerCase().includes(lowerSearch)) ||
-          r.songs.some(s => s.toLowerCase().includes(lowerSearch))
+          r.songs.some(s => matchesSongSearch(s, searchTerm))
         );
       });
     }
@@ -147,9 +150,8 @@ const HistoryList: React.FC<Props> = ({
     }
 
     if (filterSong) {
-      const lowerSong = filterSong.toLowerCase();
       filtered = filtered.filter(r => 
-        r.songs.some(s => s.toLowerCase().includes(lowerSong))
+        r.songs.some(s => matchesSongSearch(s, filterSong))
       );
     }
 
@@ -159,6 +161,10 @@ const HistoryList: React.FC<Props> = ({
         if (filterType === 'DOM') return normalizedDesc === 'DOM' || normalizedDesc === 'DOMINGO';
         return normalizedDesc === filterType;
       });
+    }
+
+    if (filterEdition) {
+      filtered = filtered.filter(r => (r.collectionEdition || '2018') === filterEdition);
     }
 
     filtered.sort((a, b) => b.date.localeCompare(a.date));
@@ -171,7 +177,7 @@ const HistoryList: React.FC<Props> = ({
       groups[key].push(record);
     });
     return groups;
-  }, [history, searchTerm, externalFilter, filterDate, filterWorker, filterSong, filterType]);
+  }, [history, searchTerm, externalFilter, filterDate, filterWorker, filterSong, filterType, filterEdition]);
 
   // 2. Compute calendar gaps (expected service days) & registered issues
   const alertsAndGaps = useMemo(() => {
@@ -394,7 +400,7 @@ const HistoryList: React.FC<Props> = ({
                   </span>
                   {isFiltersExpanded ? 'Recolher Filtros' : 'Filtros Avançados'}
                 </button>
-                {(filterDate || filterWorker || filterSong || filterType || searchTerm) && (
+                {(filterDate || filterWorker || filterSong || filterType || filterEdition || searchTerm) && (
                   <button 
                     onClick={clearAllFilters}
                     className="text-[9px] font-black text-rose-500 uppercase tracking-widest hover:text-rose-600 transition-all"
@@ -458,7 +464,8 @@ const HistoryList: React.FC<Props> = ({
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-indigo-500 transition-all"
                   />
                   <datalist id="history-songs-list">
-                    {fullSongList.map(s => <option key={s} value={s} />)}
+                    {fullSongList.map(s => <option key={`s18-${s}`} value={s} />)}
+                    {CATALOG_2027.map(e => <option key={e.catalogEntryId} value={e.dualPipeLabel} />)}
                   </datalist>
                 </div>
 
@@ -479,6 +486,32 @@ const HistoryList: React.FC<Props> = ({
                     <option value="QUINTA-FEIRA">QUINTA-FEIRA</option>
                     <option value="SÁBADO">SÁBADO</option>
                   </select>
+                </div>
+
+                {/* Filtro por Coletânea */}
+                <div className="flex flex-col gap-1.5 sm:col-span-2 md:col-span-4">
+                  <label className="text-[8px] font-black uppercase text-slate-400 tracking-wider">Coletânea Utilizada</label>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { value: '', label: 'Todas' },
+                      { value: 'integrated', label: 'Lista Integrada' },
+                      { value: '2018', label: 'Coletânea 2018' },
+                      { value: '2027', label: 'Coletânea 2027' },
+                    ].map(opt => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        onClick={() => setFilterEdition(opt.value as '' | ServiceOriginEdition)}
+                        className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+                          filterEdition === opt.value
+                            ? 'bg-indigo-600 text-white shadow-sm'
+                            : 'bg-slate-50 text-slate-600 border border-slate-100 hover:bg-slate-100'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -540,7 +573,20 @@ const HistoryList: React.FC<Props> = ({
                                 </span>
                               </div>
                               <div className="min-w-0 flex-1">
-                                <h4 className="font-black text-slate-900 uppercase text-base tracking-tight">{displayDesc}</h4>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <h4 className="font-black text-slate-900 uppercase text-base tracking-tight">{displayDesc}</h4>
+                                  <span className={`px-2 py-0.5 rounded-lg text-[8.5px] font-black uppercase tracking-wider border ${
+                                    record.collectionEdition === 'integrated'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : record.collectionEdition === '2027'
+                                      ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                      : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                  }`}>
+                                    {record.collectionEdition === 'integrated'
+                                      ? 'Lista Integrada'
+                                      : `Coletânea ${record.collectionEdition === '2027' ? '2027' : '2018'}`}
+                                  </span>
+                                </div>
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
                                   <div className="flex items-center gap-1">
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>

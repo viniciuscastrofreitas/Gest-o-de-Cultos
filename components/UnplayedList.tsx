@@ -1,194 +1,512 @@
-
 import React, { useMemo, useState } from 'react';
 import { ServiceRecord } from '../types';
+import { matchesSongSearch } from '../utils/praiseCatalog';
+import {
+  AnalyticsEditionScope,
+  CategoryUtilizationStat,
+  computeEditionAnalytics,
+} from '../utils/praiseAnalytics';
 
 interface Props {
-  fullSongList: string[];
+  fullSongList?: string[];
   history: ServiceRecord[];
 }
 
-interface GroupDefinition { name: string; min: number; max: number; }
+const formatPercent = (val: number) => val.toFixed(1).replace('.', ',');
 
-const CATEGORIES: GroupDefinition[] = [
-  { name: "CONTRA CAPA", min: 0, max: 0 },
-  { name: "CLAMOR", min: 1, max: 56 },
-  { name: "INVOCAÇÃO E COMUNHÃO", min: 57, max: 96 },
-  { name: "DEDICAÇÃO", min: 97, max: 200 },
-  { name: "MORTE, RESSURREIÇÃO E SALVAÇÃO", min: 201, max: 294 },
-  { name: "CONSOLO E ENCORAJAMENTO", min: 295, max: 385 },
-  { name: "SANTIFICAÇÃO E DERRAMAMENTO DO E.S.", min: 386, max: 477 },
-  { name: "VOLTA DE JESUS E ETERNIDADE", min: 478, max: 571 },
-  { name: "LOUVOR", min: 572, max: 649 },
-  { name: "SALMOS DE LOUVOR", min: 650, max: 665 },
-  { name: "GRUPO DE LOUVOR", min: 666, max: 730 },
-  { name: "CORINHOS", min: 731, max: 794 },
-];
+const EDITION_STYLES: Record<
+  AnalyticsEditionScope,
+  {
+    title: string;
+    subtitle: string;
+    accentText: string;
+    accentBg: string;
+    barBg: string;
+    pillBg: string;
+    ringClass: string;
+    activeTabBg: string;
+  }
+> = {
+  '2018': {
+    title: 'Coletânea 2018',
+    subtitle: '795 hinos • 12 categorias originais',
+    accentText: 'text-indigo-600',
+    accentBg: 'bg-indigo-600',
+    barBg: 'bg-indigo-500',
+    pillBg: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    ringClass: 'ring-2 ring-indigo-500 border-indigo-400',
+    activeTabBg: 'bg-indigo-600 text-white shadow-lg',
+  },
+  '2027': {
+    title: 'Coletânea 2027',
+    subtitle: '753 hinos • 23 categorias temáticas',
+    accentText: 'text-sky-600',
+    accentBg: 'bg-sky-600',
+    barBg: 'bg-sky-500',
+    pillBg: 'bg-sky-50 text-sky-700 border-sky-200',
+    ringClass: 'ring-2 ring-sky-500 border-sky-400',
+    activeTabBg: 'bg-sky-600 text-white shadow-lg',
+  },
+  cias: {
+    title: 'Coletânea CIAS',
+    subtitle: '241 hinos • 8 categorias',
+    accentText: 'text-emerald-600',
+    accentBg: 'bg-emerald-600',
+    barBg: 'bg-emerald-500',
+    pillBg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    ringClass: 'ring-2 ring-emerald-500 border-emerald-400',
+    activeTabBg: 'bg-emerald-600 text-white shadow-lg',
+  },
+};
 
-const CIAS_CATEGORIES: GroupDefinition[] = [
-  { name: "CLAMOR", min: 1, max: 13 },
-  { name: "INVOCAÇÃO E COMUNHÃO", min: 14, max: 22 },
-  { name: "DEDICAÇÃO", min: 23, max: 59 },
-  { name: "MORTE, RESSURREIÇÃO E SALVAÇÃO", min: 60, max: 108 },
-  { name: "CONSOLO E ENCORAJAMENTO", min: 109, max: 132 },
-  { name: "SANTIFICAÇÃO E DERRAMAMENTO DO E.S.", min: 133, max: 180 },
-  { name: "VOLTA DE JESUS E ETERNIDADE", min: 181, max: 219 },
-  { name: "LOUVOR", min: 220, max: 241 },
-];
-
-const UnplayedList: React.FC<Props> = ({ fullSongList, history }) => {
+const UnplayedList: React.FC<Props> = ({ history }) => {
+  const [selectedEdition, setSelectedEdition] = useState<AnalyticsEditionScope>('2018');
   const [searchTerm, setSearchTerm] = useState('');
-  const [isPrincipaisExpanded, setIsPrincipaisExpanded] = useState(true);
-  const [isCiasExpanded, setIsCiasExpanded] = useState(true);
-  const [expandedSubCats, setExpandedSubCats] = useState<Record<string, boolean>>({});
-  const [expandedCiasSubCats, setExpandedCiasSubCats] = useState<Record<string, boolean>>({});
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [expandedCats, setExpandedCats] = useState<Record<string, boolean>>({});
+  const [catViewMode, setCatViewMode] = useState<Record<string, 'unplayed' | 'played'>>({});
 
-  const extractNumber = (song: string): number | null => {
-    const match = song.match(/(\d+)/);
-    return match ? parseInt(match[1], 10) : null;
-  };
+  const period = useMemo(
+    () => ({
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+    }),
+    [startDate, endDate]
+  );
 
-  const { groupedMain, groupedCias, mainStats, ciasStats } = useMemo(() => {
-    const playedSongsSet = new Set<string>();
-    history.forEach(r => r.songs.forEach(s => playedSongsSet.add(s.trim())));
+  // Estatísticas independentes por coletânea (jamais misturando percentuais ou números)
+  const analytics2018 = useMemo(
+    () => computeEditionAnalytics(history, '2018', period),
+    [history, period]
+  );
+  const analytics2027 = useMemo(
+    () => computeEditionAnalytics(history, '2027', period),
+    [history, period]
+  );
+  const analyticsCias = useMemo(
+    () => computeEditionAnalytics(history, 'cias', period),
+    [history, period]
+  );
 
-    const mainGroups: Record<string, string[]> = {};
-    CATEGORIES.forEach(cat => mainGroups[cat.name] = []);
-    const ciasGroups: Record<string, string[]> = {};
-    CIAS_CATEGORIES.forEach(cat => ciasGroups[cat.name] = []);
+  const activeAnalytics =
+    selectedEdition === '2027'
+      ? analytics2027
+      : selectedEdition === 'cias'
+      ? analyticsCias
+      : analytics2018;
 
-    let unMain = 0, totMain = 0, unCias = 0, totCias = 0;
+  const activeStyle = EDITION_STYLES[selectedEdition];
 
-    fullSongList.forEach(song => {
-      const isUnplayed = !playedSongsSet.has(song.trim());
-      const isCias = song.startsWith('(CIAS)');
-      const num = extractNumber(song);
-
-      if (isCias) {
-        // Hinos oficiais CIAS (01 a 241)
-        if (num !== null && num >= 1 && num <= 241) {
-          totCias++;
-          if (isUnplayed) unCias++;
-        }
-      } else {
-        // Hinos oficiais Principais (00 a 794) - não conta avulsos na porcentagem da coletânea
-        if (num !== null && num >= 0 && num <= 794) {
-          totMain++;
-          if (isUnplayed) unMain++;
-        }
-      }
-      
-      if (isUnplayed && song.toLowerCase().includes(searchTerm.toLowerCase())) {
-        if (isCias) {
-          if (num !== null) {
-            for (const cat of CIAS_CATEGORIES) if (num >= cat.min && num <= cat.max) { ciasGroups[cat.name].push(song); break; }
-          }
-        } else {
-          if (num !== null) {
-            for (const cat of CATEGORIES) if (num >= cat.min && num <= cat.max) { mainGroups[cat.name].push(song); break; }
-          }
-        }
-      }
+  const filteredCategories = useMemo(() => {
+    const q = searchTerm.trim();
+    return activeAnalytics.categoryStats.map((cat) => {
+      if (!q) return cat;
+      const filteredUnplayed = cat.unplayedSongs.filter(
+        (s) =>
+          matchesSongSearch(s.originalLabel, q) ||
+          matchesSongSearch(s.dualPipeLabel, q)
+      );
+      const filteredPlayed = cat.playedSongs.filter(
+        (s) =>
+          matchesSongSearch(s.originalLabel, q) ||
+          matchesSongSearch(s.dualPipeLabel, q)
+      );
+      return {
+        ...cat,
+        filteredUnplayed,
+        filteredPlayed,
+      };
     });
+  }, [activeAnalytics, searchTerm]);
 
-    return { 
-      groupedMain: mainGroups, groupedCias: ciasGroups,
-      mainStats: { unplayed: unMain, total: totMain, percent: totMain > 0 ? ((totMain - unMain) / totMain) * 100 : 0 },
-      ciasStats: { unplayed: unCias, total: totCias, percent: totCias > 0 ? ((totCias - unCias) / totCias) * 100 : 0 }
-    };
-  }, [fullSongList, history, searchTerm]);
+  const handleShareCategory = (cat: CategoryUtilizationStat) => {
+    if (cat.unplayedSongs.length === 0) return;
+    const editionLabel = EDITION_STYLES[selectedEdition].title.toUpperCase();
+    const text =
+      `🎵 *HINOS RESTANTES — ${editionLabel}*\n` +
+      `📂 *Categoria:* ${cat.name}\n` +
+      `📊 *Utilização:* ${cat.playedCount}/${cat.totalSongs} (${formatPercent(cat.playedPercent)}% cantados)\n\n` +
+      cat.unplayedSongs.map((s) => `▫️ ${s.originalLabel}`).join('\n');
 
-  const handleShareCategory = (catName: string, songs: string[]) => {
-    if (songs.length === 0) return;
-    const text = `🎵 *HINOS RESTANTES (${catName})*\n\n` + songs.map(s => `▫️ ${s}`).join('\n');
     if (navigator.share) {
-      navigator.share({ title: `Hinos Restantes - ${catName}`, text });
+      navigator.share({ title: `Hinos Restantes - ${cat.name}`, text }).catch(() => {});
     } else {
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`);
     }
   };
 
-  const formatPercent = (val: number) => {
-    // Formata com no máximo 1 casa decimal e troca ponto por vírgula
-    return val.toFixed(1).replace('.', ',');
+  const handleShareEditionCategoryReport = () => {
+    const editionLabel = EDITION_STYLES[selectedEdition].title.toUpperCase();
+    const periodLabel =
+      startDate || endDate
+        ? `Período: ${startDate ? startDate.split('-').reverse().join('/') : 'início'} até ${
+            endDate ? endDate.split('-').reverse().join('/') : 'hoje'
+          }`
+        : 'Todo o histórico registrado';
+
+    let text = `📊 *RELATÓRIO POR CATEGORIA — ${editionLabel}*\n`;
+    text += `📅 ${periodLabel}\n`;
+    text += `🎶 *Total da Edição:* ${activeAnalytics.totalSongs} hinos\n`;
+    text += `✅ *Cantados:* ${activeAnalytics.playedCount} (${formatPercent(activeAnalytics.playedPercent)}%)\n`;
+    text += `⏳ *Não Cantados:* ${activeAnalytics.unplayedCount} (${formatPercent(activeAnalytics.unplayedPercent)}%)\n`;
+    text += `─────────────────────────\n\n`;
+
+    activeAnalytics.categoryStats.forEach((cat) => {
+      const rangeStr = cat.max === 0 && cat.min === 0 ? '00' : `${cat.min}–${cat.max}`;
+      text += `▪️ *${cat.name}* (${rangeStr})\n`;
+      text += `   Total: ${cat.totalSongs} | Cantados: ${cat.playedCount} (${formatPercent(
+        cat.playedPercent
+      )}%) | Faltam: ${cat.unplayedCount} (${formatPercent(cat.unplayedPercent)}%)\n`;
+    });
+
+    if (navigator.share) {
+      navigator.share({ title: `Relatório por Categorias - ${editionLabel}`, text }).catch(() => {});
+    } else {
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`);
+    }
   };
 
+  const overviewCards: {
+    id: AnalyticsEditionScope;
+    summary: typeof analytics2018;
+  }[] = [
+    { id: '2018', summary: analytics2018 },
+    { id: '2027', summary: analytics2027 },
+    { id: 'cias', summary: analyticsCias },
+  ];
+
   return (
-    <div className="space-y-8 animate-fadeIn pb-10">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 px-1">
+    <div className="space-y-6 animate-fadeIn pb-12">
+      {/* Cabeçalho e Busca */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-5 px-1">
         <div>
-          <h2 className="text-2xl font-black text-white flex items-center gap-3 tracking-tight">Hinos Restantes</h2>
-          <p className="text-[10px] text-slate-400 font-black mt-1 uppercase tracking-[0.2em]">Incentive o ensino de novos louvores</p>
+          <h2 className="text-2xl font-black text-white flex items-center gap-3 tracking-tight">
+            Hinos Restantes &amp; Categorias
+          </h2>
+          <p className="text-[10px] text-slate-400 font-black mt-1 uppercase tracking-[0.2em]">
+            Categorias e percentuais por coletânea • Histórico cruzado por identidade musical
+          </p>
         </div>
+
         <div className="relative w-full md:w-80">
-          <span className="material-icons absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 text-sm">search</span>
-          <input 
-            type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Filtrar por nome ou nº..."
-            className="w-full pl-11 pr-4 py-4 bg-white border border-slate-100 rounded-2xl text-slate-900 outline-none focus:border-indigo-500 shadow-2xl text-xs font-bold placeholder:text-slate-200"
+          <span className="material-icons absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 text-sm">
+            search
+          </span>
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Buscar por número ou título..."
+            className="w-full pl-11 pr-4 py-3.5 bg-white border border-slate-100 rounded-2xl text-slate-900 outline-none focus:border-indigo-500 shadow-2xl text-xs font-bold placeholder:text-slate-300"
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {[ { label: "Coletânea Principal", stats: mainStats, color: 'indigo' }, { label: "Coletânea CIAS", stats: ciasStats, color: 'emerald' } ].map(p => (
-          <div key={p.label} className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-xl flex flex-col sm:flex-row items-center gap-8">
-            <div className="flex-1 w-full">
-              <div className="flex justify-between items-end mb-3">
-                <span className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em]">{p.label}</span>
-                <span className={`text-${p.color}-600 font-black text-xs`}>{formatPercent(p.stats.percent)}%</span>
-              </div>
-              <div className="w-full h-2.5 bg-slate-50 rounded-full overflow-hidden border border-slate-100">
-                <div className={`h-full bg-${p.color}-500 transition-all duration-1000`} style={{ width: `${p.stats.percent}%` }} />
-              </div>
-            </div>
-            <div className="flex gap-3 shrink-0">
-              <div className="text-center bg-slate-50 px-4 py-2.5 rounded-2xl border border-slate-100 min-w-[70px]">
-                <div className="text-lg font-black text-slate-900 leading-none">{p.stats.unplayed}</div>
-                <div className="text-[7px] font-black text-slate-400 uppercase mt-1">Faltam</div>
-              </div>
-            </div>
-          </div>
-        ))}
+      {/* Filtro de Período Opcional */}
+      <div className="bg-slate-800/70 border border-white/10 rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-slate-300">
+          <span className="material-icons text-indigo-400 text-base">date_range</span>
+          <span className="text-[10px] font-black uppercase tracking-widest">
+            Período de Utilização:
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            className="px-3 py-2 bg-slate-900/90 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-indigo-500"
+            title="Data inicial"
+          />
+          <span className="text-slate-400 text-xs font-bold">até</span>
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            className="px-3 py-2 bg-slate-900/90 border border-white/10 rounded-xl text-xs font-bold text-white outline-none focus:border-indigo-500"
+            title="Data final"
+          />
+          {(startDate || endDate) && (
+            <button
+              onClick={() => {
+                setStartDate('');
+                setEndDate('');
+              }}
+              className="px-3 py-2 bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 rounded-xl text-[10px] font-black uppercase tracking-wider"
+            >
+              Limpar
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        {[ { title: "Principais", stats: mainStats, groups: groupedMain, cats: CATEGORIES, color: 'indigo', state: isPrincipaisExpanded, setState: setIsPrincipaisExpanded, subState: expandedSubCats, setSubState: setExpandedSubCats },
-           { title: "CIAS", stats: ciasStats, groups: groupedCias, cats: CIAS_CATEGORIES, color: 'emerald', state: isCiasExpanded, setState: setIsCiasExpanded, subState: expandedCiasSubCats, setSubState: setExpandedCiasSubCats } ].map(col => (
-          <div key={col.title} className="bg-white rounded-[2.5rem] border border-slate-100 shadow-2xl overflow-hidden flex flex-col">
-            <button onClick={() => col.setState(!col.state)} className={`w-full p-8 flex justify-between items-center bg-slate-50 hover:bg-slate-100 transition-colors border-b border-slate-100`}>
-              <div className="flex items-center gap-4">
-                <span className={`material-icons text-${col.color}-600 transition-transform duration-300 ${col.state ? '' : '-rotate-90'}`}>keyboard_arrow_down</span>
-                <h3 className={`font-black text-slate-900 uppercase tracking-[0.2em] text-xs`}>{col.title} <span className={`ml-2 text-${col.color}-600`}>({col.stats.unplayed})</span></h3>
+      {/* 3 Cards Independentes (Visão Geral Comparativa sem misturar cálculos) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {overviewCards.map(({ id, summary }) => {
+          const st = EDITION_STYLES[id];
+          const isSelected = selectedEdition === id;
+          return (
+            <button
+              key={id}
+              onClick={() => setSelectedEdition(id)}
+              className={`text-left bg-white p-6 rounded-[2.2rem] border shadow-xl transition-all hover:scale-[1.01] active:scale-[0.99] ${
+                isSelected ? st.ringClass : 'border-slate-100 opacity-90 hover:opacity-100'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2 mb-3">
+                <div>
+                  <span className="text-xs font-black text-slate-900 uppercase tracking-tight block">
+                    {st.title}
+                  </span>
+                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                    {st.subtitle}
+                  </span>
+                </div>
+                <span className={`text-sm font-black ${st.accentText}`}>
+                  {formatPercent(summary.playedPercent)}%
+                </span>
+              </div>
+
+              <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden mb-4">
+                <div
+                  className={`h-full ${st.barBg} transition-all duration-700`}
+                  style={{ width: `${summary.playedPercent}%` }}
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-slate-50 rounded-xl p-2 border border-slate-100">
+                  <div className="text-sm font-black text-slate-900 leading-none">
+                    {summary.totalSongs}
+                  </div>
+                  <div className="text-[7.5px] font-black text-slate-400 uppercase mt-1">Total</div>
+                </div>
+                <div className="bg-emerald-50/70 rounded-xl p-2 border border-emerald-100">
+                  <div className="text-sm font-black text-emerald-700 leading-none">
+                    {summary.playedCount}
+                  </div>
+                  <div className="text-[7.5px] font-black text-emerald-600 uppercase mt-1">
+                    Cantados
+                  </div>
+                </div>
+                <div className="bg-amber-50/70 rounded-xl p-2 border border-amber-100">
+                  <div className="text-sm font-black text-amber-700 leading-none">
+                    {summary.unplayedCount}
+                  </div>
+                  <div className="text-[7.5px] font-black text-amber-600 uppercase mt-1">
+                    Restam
+                  </div>
+                </div>
               </div>
             </button>
-            {col.state && (
-              <div className="p-5 space-y-4 max-h-[60vh] overflow-y-auto custom-scrollbar">
-                {col.cats.map(cat => (
-                  <div key={cat.name} className="border border-slate-100 rounded-3xl overflow-hidden">
-                    <div className="flex items-center">
-                      <button onClick={() => col.setSubState({ ...col.subState, [cat.name]: !col.subState[cat.name] })} className={`flex-1 px-6 py-5 flex justify-between items-center transition-colors ${col.subState[cat.name] ? 'bg-slate-50' : 'hover:bg-slate-50'}`}>
-                        <div className="flex flex-col items-start">
-                          <span className={`text-[10px] font-black tracking-widest text-left pr-4 ${col.subState[cat.name] ? `text-${col.color}-600` : 'text-slate-500'}`}>{cat.name}</span>
-                          <span className="text-[8px] font-black text-slate-300 uppercase mt-1">Restam {col.groups[cat.name].length}</span>
-                        </div>
-                        <span className="material-icons text-slate-200 text-xl">{col.subState[cat.name] ? 'expand_less' : 'expand_more'}</span>
-                      </button>
-                      {col.groups[cat.name].length > 0 && (
-                        <button onClick={() => handleShareCategory(cat.name, col.groups[cat.name])} className="p-5 text-indigo-500 active:scale-90 transition-transform"><span className="material-icons">share</span></button>
-                      )}
+          );
+        })}
+      </div>
+
+      {/* Painel Detalhado da Edição Selecionada */}
+      <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-2xl overflow-hidden">
+        <div className="p-6 sm:p-8 bg-slate-50 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-lg font-black text-slate-900 uppercase tracking-tight">
+                {activeStyle.title} — Categorias
+              </h3>
+              <span
+                className={`px-2.5 py-0.5 rounded-lg border text-[9px] font-black uppercase ${activeStyle.pillBg}`}
+              >
+                {activeAnalytics.categoryStats.length} categorias
+              </span>
+            </div>
+            <p className="text-[11px] font-bold text-slate-500 mt-1">
+              {activeAnalytics.playedCount} cantados ({formatPercent(activeAnalytics.playedPercent)}%) •{' '}
+              {activeAnalytics.unplayedCount} nunca utilizados (
+              {formatPercent(activeAnalytics.unplayedPercent)}%) •{' '}
+              {activeAnalytics.totalExecutions} execuções registradas
+            </p>
+          </div>
+
+          <button
+            onClick={handleShareEditionCategoryReport}
+            className="px-4 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl text-[10px] font-black uppercase tracking-wider shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 shrink-0"
+          >
+            <span className="material-icons text-sm">share</span>
+            Compartilhar Relatório por Categorias
+          </button>
+        </div>
+
+        <div className="p-5 sm:p-6 space-y-4">
+          {filteredCategories.map((cat) => {
+            const isExpanded = Boolean(expandedCats[cat.name] || searchTerm.trim());
+            const viewMode = catViewMode[cat.name] || 'unplayed';
+            const listToShow =
+              viewMode === 'played' ? cat.filteredPlayed : cat.filteredUnplayed;
+            const rangeText =
+              cat.min === 0 && cat.max === 0 ? '00' : `${cat.min}–${cat.max}`;
+
+            if (
+              searchTerm.trim() &&
+              cat.filteredUnplayed.length === 0 &&
+              cat.filteredPlayed.length === 0
+            ) {
+              return null;
+            }
+
+            return (
+              <div
+                key={cat.name}
+                className="border border-slate-200/80 rounded-3xl overflow-hidden bg-white shadow-2xs"
+              >
+                <div className="flex items-center justify-between gap-2 px-5 py-4 bg-slate-50/70">
+                  <button
+                    onClick={() =>
+                      setExpandedCats((prev) => ({ ...prev, [cat.name]: !prev[cat.name] }))
+                    }
+                    className="flex-1 text-left flex flex-col gap-2 min-w-0"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`text-xs font-black uppercase tracking-wide ${
+                            isExpanded ? activeStyle.accentText : 'text-slate-800'
+                          }`}
+                        >
+                          {cat.name}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-slate-200/70 text-slate-600 text-[9px] font-black shrink-0">
+                          {rangeText}
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-black text-slate-500 shrink-0">
+                        Total: {cat.totalSongs}
+                      </span>
                     </div>
-                    {col.subState[cat.name] && (
-                      <div className="p-4 grid gap-2.5 animate-fadeIn bg-slate-50/50">
-                        {col.groups[cat.name].length > 0 ? col.groups[cat.name].map((s, i) => (
-                          <div key={i} className="p-4 bg-white rounded-2xl text-[11px] font-bold text-slate-700 border border-slate-100 uppercase tracking-tight shadow-sm">{s}</div>
-                        )) : <p className="py-4 text-center text-[9px] font-black text-emerald-600 uppercase tracking-widest">Categoria Completa!</p>}
+
+                    {/* Barra de progresso da categoria */}
+                    <div className="w-full h-2 bg-slate-200/70 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full ${activeStyle.barBg} transition-all duration-500`}
+                        style={{ width: `${cat.playedPercent}%` }}
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-bold">
+                      <span className="text-emerald-700">
+                        Cantados: <strong>{cat.playedCount}</strong> (
+                        {formatPercent(cat.playedPercent)}%)
+                      </span>
+                      <span className="text-amber-700">
+                        Não cantados: <strong>{cat.unplayedCount}</strong> (
+                        {formatPercent(cat.unplayedPercent)}%)
+                      </span>
+                    </div>
+                  </button>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {cat.unplayedSongs.length > 0 && (
+                      <button
+                        onClick={() => handleShareCategory(cat)}
+                        className="p-2.5 text-indigo-500 hover:bg-indigo-50 rounded-xl active:scale-90 transition-all"
+                        title="Compartilhar hinos restantes desta categoria"
+                      >
+                        <span className="material-icons text-lg">share</span>
+                      </button>
+                    )}
+                    <button
+                      onClick={() =>
+                        setExpandedCats((prev) => ({ ...prev, [cat.name]: !prev[cat.name] }))
+                      }
+                      className="p-2 text-slate-400 hover:text-slate-700"
+                    >
+                      <span className="material-icons text-xl">
+                        {isExpanded ? 'expand_less' : 'expand_more'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {isExpanded && (
+                  <div className="p-4 sm:p-5 bg-slate-50/40 border-t border-slate-100 space-y-3 animate-fadeIn">
+                    {/* Sub-tabs: Não Cantados vs Já Cantados */}
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() =>
+                          setCatViewMode((prev) => ({ ...prev, [cat.name]: 'unplayed' }))
+                        }
+                        className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+                          viewMode === 'unplayed'
+                            ? 'bg-amber-500 text-white shadow-xs'
+                            : 'bg-white text-slate-500 border border-slate-200'
+                        }`}
+                      >
+                        Não Cantados ({cat.filteredUnplayed.length})
+                      </button>
+                      <button
+                        onClick={() =>
+                          setCatViewMode((prev) => ({ ...prev, [cat.name]: 'played' }))
+                        }
+                        className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+                          viewMode === 'played'
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'bg-white text-slate-500 border border-slate-200'
+                        }`}
+                      >
+                        Já Cantados ({cat.filteredPlayed.length})
+                      </button>
+                    </div>
+
+                    {listToShow.length === 0 ? (
+                      <p className="py-4 text-center text-[10px] font-black text-emerald-600 uppercase tracking-widest">
+                        {viewMode === 'unplayed'
+                          ? 'Todos os hinos desta categoria já foram cantados!'
+                          : 'Nenhum hino desta categoria foi cantado no período.'}
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-80 overflow-y-auto custom-scrollbar pr-1">
+                        {listToShow.map((s) => {
+                          const originParts =
+                            (selectedEdition === '2018' || selectedEdition === '2027') && s.count > 0
+                              ? [
+                                  s.originCounts['2018'] > 0 ? `2018: ${s.originCounts['2018']}x` : '',
+                                  s.originCounts['2027'] > 0 ? `2027: ${s.originCounts['2027']}x` : '',
+                                  s.originCounts.integrated > 0 ? `Int.: ${s.originCounts.integrated}x` : '',
+                                ].filter(Boolean)
+                              : [];
+                          return (
+                            <div
+                              key={s.catalogEntryId}
+                              className="p-3 bg-white rounded-2xl border border-slate-100 shadow-2xs flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <span className="text-[11px] font-bold text-slate-700 uppercase tracking-tight block truncate">
+                                  {s.originalLabel}
+                                </span>
+                                {originParts.length > 0 && (
+                                  <span className="text-[8.5px] font-bold text-slate-400 uppercase block mt-0.5">
+                                    {originParts.join(' • ')}
+                                  </span>
+                                )}
+                              </div>
+                              {s.count > 0 ? (
+                                <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-black shrink-0">
+                                  {s.count}x
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[8px] font-black uppercase shrink-0">
+                                  0x
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
-                ))}
+                )}
               </div>
-            )}
-          </div>
-        ))}
+            );
+          })}
+        </div>
       </div>
     </div>
   );

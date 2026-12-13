@@ -244,7 +244,8 @@ export const ReportModal: React.FC<Props> = ({
       ctx.fillStyle = '#fde68a';
       ctx.fillText(`${idx + 1}.`, 120, y);
       ctx.fillStyle = '#f8fafc';
-      const truncatedSong = song.length > 50 ? song.substring(0, 47) + '...' : song;
+      const displaySong = song;
+      const truncatedSong = displaySong.length > 50 ? displaySong.substring(0, 47) + '...' : displaySong;
       ctx.fillText(truncatedSong, 165, y);
     });
 

@@ -1,6 +1,11 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { ServiceRecord, SongStats } from '../types';
-import { matchesCategory, isGroupHeaderOrMarker } from '../utils/praiseCategories';
+import {
+  getEditionEntryByMusicId,
+  matchesSongSearch,
+  ResolvedServiceSongUsage,
+  resolveRecordSongUsages,
+} from '../utils/praiseCatalog';
 import { ShareRepetitionModal } from './ShareRepetitionModal';
 
 interface Props {
@@ -10,9 +15,55 @@ interface Props {
   churchName?: string;
 }
 
-type CategoryFilter = 'all' | 'principais' | 'cias' | 'clamor' | 'avulsos';
+type EditionScope = '2018' | '2027' | 'cias' | 'avulsos';
+type SubCategoryFilter = 'all' | 'principais' | 'clamor';
 type MainTab = 'ano' | 'intervalos' | 'meses';
 type SortOrder = 'number' | 'oldest_first' | 'newest_first';
+
+const compareOriginalLabels = (a: string, b: string): number => {
+  const ma = a.match(/^(?:\(CIAS\)\s*)?(\d+)/i);
+  const mb = b.match(/^(?:\(CIAS\)\s*)?(\d+)/i);
+  const na = ma ? parseInt(ma[1], 10) : 999999;
+  const nb = mb ? parseInt(mb[1], 10) : 999999;
+  if (na !== nb) return na - nb;
+  return a.localeCompare(b, undefined, { numeric: true });
+};
+
+const matchesScopeAndSubFilter = (
+  usage: ResolvedServiceSongUsage,
+  editionScope: EditionScope,
+  subFilter: SubCategoryFilter
+): { matched: boolean; label: string } => {
+  if (usage.edition === 'group') return { matched: false, label: '' };
+  if (editionScope === 'cias') {
+    return usage.edition === 'cias'
+      ? { matched: true, label: usage.originalLabel }
+      : { matched: false, label: '' };
+  }
+  if (editionScope === 'avulsos') {
+    return usage.edition === 'avulso'
+      ? { matched: true, label: usage.originalLabel }
+      : { matched: false, label: '' };
+  }
+  if (usage.edition === 'cias' || usage.edition === 'avulso') {
+    return { matched: false, label: '' };
+  }
+
+  const edItem = getEditionEntryByMusicId(editionScope, usage.musicId);
+  if (!edItem) return { matched: false, label: '' };
+
+  if (subFilter === 'all') return { matched: true, label: edItem.originalLabel };
+
+  const num = edItem.number;
+  const isClamor =
+    editionScope === '2027'
+      ? (num >= 1 && num <= 56) || (num >= 823 && num <= 827)
+      : num >= 1 && num <= 56;
+  return {
+    matched: subFilter === 'clamor' ? isClamor : !isClamor,
+    label: edItem.originalLabel,
+  };
+};
 
 interface MonthlyData {
   monthKey: string;      // '2025-03'
@@ -51,7 +102,8 @@ interface FastRepeatItem {
 
 export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
   const [mainTab, setMainTab] = useState<MainTab>('ano');
-  const [category, setCategory] = useState<CategoryFilter>('all');
+  const [editionScope, setEditionScope] = useState<EditionScope>('2018');
+  const [subFilter, setSubFilter] = useState<SubCategoryFilter>('all');
   const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
   const [selectedMonthKey, setSelectedMonthKey] = useState<string | null>(null);
   const [selectedTimesFilter, setSelectedTimesFilter] = useState<number | 'all'>(1);
@@ -105,9 +157,11 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
     let totalPraiseExecutionsInYear = 0;
 
     sortedServices.forEach((r, idx) => {
-      r.songs.forEach(song => {
-        if (isGroupHeaderOrMarker(song)) return;
-        if (!matchesCategory(song, category)) return;
+      const usages = resolveRecordSongUsages(r);
+      usages.forEach(usage => {
+        const res = matchesScopeAndSubFilter(usage, editionScope, subFilter);
+        if (!res.matched) return;
+        const song = res.label;
 
         totalPraiseExecutionsInYear++;
         if (!songOccurrences[song]) {
@@ -174,7 +228,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
       between8and15Count: between8and15.length,
       between16and30Count: between16and30.length
     };
-  }, [history, selectedYear, category]);
+  }, [history, selectedYear, editionScope, subFilter]);
 
   // Lista filtrada de repetições rápidas
   const displayedFastRepeats = useMemo(() => {
@@ -189,8 +243,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
     }
 
     if (!fastSearchTerm.trim()) return list;
-    const term = fastSearchTerm.toLowerCase();
-    return list.filter(i => i.song.toLowerCase().includes(term));
+    return list.filter(i => matchesSongSearch(i.song, fastSearchTerm));
   }, [fastRepetitionData, fastIntervalFilter, fastSearchTerm]);
 
   // =========================================================================
@@ -214,9 +267,11 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
       const m = monthMap.get(key)!;
       m.services.push(r);
 
-      r.songs.forEach(song => {
-        if (isGroupHeaderOrMarker(song)) return;
-        if (!matchesCategory(song, category)) return;
+      const usages = resolveRecordSongUsages(r);
+      usages.forEach(usage => {
+        const res = matchesScopeAndSubFilter(usage, editionScope, subFilter);
+        if (!res.matched) return;
+        const song = res.label;
 
         m.songCounts[song] = (m.songCounts[song] || 0) + 1;
         if (!m.songLastDates[song] || r.date > m.songLastDates[song]) {
@@ -271,7 +326,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
     });
 
     return list;
-  }, [history, category]);
+  }, [history, editionScope, subFilter]);
 
   // Mês selecionado para visualização no Tópico 3
   const activeMonth = useMemo(() => {
@@ -289,44 +344,44 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
 
     const sortFn = (a: { song: string; lastDate: string }, b: { song: string; lastDate: string }) => {
       if (monthSortBy === 'oldest_first') {
-        if (!a.lastDate && !b.lastDate) return a.song.localeCompare(b.song, undefined, { numeric: true });
+        if (!a.lastDate && !b.lastDate) return compareOriginalLabels(a.song, b.song);
         if (!a.lastDate) return 1;
         if (!b.lastDate) return -1;
         const cmp = a.lastDate.localeCompare(b.lastDate);
         if (cmp !== 0) return cmp;
-        return a.song.localeCompare(b.song, undefined, { numeric: true });
+        return compareOriginalLabels(a.song, b.song);
       }
       if (monthSortBy === 'newest_first') {
-        if (!a.lastDate && !b.lastDate) return a.song.localeCompare(b.song, undefined, { numeric: true });
+        if (!a.lastDate && !b.lastDate) return compareOriginalLabels(a.song, b.song);
         if (!a.lastDate) return 1;
         if (!b.lastDate) return -1;
         const cmp = b.lastDate.localeCompare(a.lastDate);
         if (cmp !== 0) return cmp;
-        return a.song.localeCompare(b.song, undefined, { numeric: true });
+        return compareOriginalLabels(a.song, b.song);
       }
-      return a.song.localeCompare(b.song, undefined, { numeric: true });
+      return compareOriginalLabels(a.song, b.song);
     };
 
     const once = [...activeMonth.onceSongs].sort(sortFn);
     const twice = [...activeMonth.twiceSongs].sort(sortFn);
     const many = [...activeMonth.manySongs].sort((a, b) => {
       if (monthSortBy === 'oldest_first') {
-        if (!a.lastDate && !b.lastDate) return b.count - a.count || a.song.localeCompare(b.song, undefined, { numeric: true });
+        if (!a.lastDate && !b.lastDate) return b.count - a.count || compareOriginalLabels(a.song, b.song);
         if (!a.lastDate) return 1;
         if (!b.lastDate) return -1;
         const cmp = a.lastDate.localeCompare(b.lastDate);
         if (cmp !== 0) return cmp;
-        return b.count - a.count || a.song.localeCompare(b.song, undefined, { numeric: true });
+        return b.count - a.count || compareOriginalLabels(a.song, b.song);
       }
       if (monthSortBy === 'newest_first') {
-        if (!a.lastDate && !b.lastDate) return b.count - a.count || a.song.localeCompare(b.song, undefined, { numeric: true });
+        if (!a.lastDate && !b.lastDate) return b.count - a.count || compareOriginalLabels(a.song, b.song);
         if (!a.lastDate) return 1;
         if (!b.lastDate) return -1;
         const cmp = b.lastDate.localeCompare(a.lastDate);
         if (cmp !== 0) return cmp;
-        return b.count - a.count || a.song.localeCompare(b.song, undefined, { numeric: true });
+        return b.count - a.count || compareOriginalLabels(a.song, b.song);
       }
-      return b.count - a.count || a.song.localeCompare(b.song, undefined, { numeric: true });
+      return b.count - a.count || compareOriginalLabels(a.song, b.song);
     });
 
     return { once, twice, many };
@@ -341,9 +396,11 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
     let totalExecs = 0;
 
     yearRecords.forEach(r => {
-      r.songs.forEach(song => {
-        if (isGroupHeaderOrMarker(song)) return;
-        if (!matchesCategory(song, category)) return;
+      const usages = resolveRecordSongUsages(r);
+      usages.forEach(usage => {
+        const res = matchesScopeAndSubFilter(usage, editionScope, subFilter);
+        if (!res.matched) return;
+        const song = res.label;
 
         totalExecs++;
         if (!songMap[song]) {
@@ -375,7 +432,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
     });
 
     [1, 2, 3, 4, 5, 6].forEach(k => {
-      groups[k].sort((a, b) => b.count - a.count || a.song.localeCompare(b.song, undefined, { numeric: true }));
+      groups[k].sort((a, b) => b.count - a.count || compareOriginalLabels(a.song, b.song));
     });
 
     const uniqueCount = Object.keys(songMap).length;
@@ -453,7 +510,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
       overallRate,
       countGroups
     };
-  }, [history, selectedYear, category]);
+  }, [history, selectedYear, editionScope, subFilter]);
 
   // Lista do grupo anual filtrado com suporte a ordenação
   const displayedYearSongs = useMemo(() => {
@@ -468,32 +525,30 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
     }
 
     if (searchTerm.trim()) {
-      const term = searchTerm.toLowerCase();
-      list = list.filter(s => s.song.toLowerCase().includes(term));
+      list = list.filter(s => matchesSongSearch(s.song, searchTerm));
     }
 
     const sorted = [...list];
     if (sortBy === 'oldest_first') {
       sorted.sort((a, b) => {
-        if (!a.lastDate && !b.lastDate) return a.song.localeCompare(b.song, undefined, { numeric: true });
+        if (!a.lastDate && !b.lastDate) return compareOriginalLabels(a.song, b.song);
         if (!a.lastDate) return 1;
         if (!b.lastDate) return -1;
         const cmp = a.lastDate.localeCompare(b.lastDate);
         if (cmp !== 0) return cmp;
-        return a.song.localeCompare(b.song, undefined, { numeric: true });
+        return compareOriginalLabels(a.song, b.song);
       });
     } else if (sortBy === 'newest_first') {
       sorted.sort((a, b) => {
-        if (!a.lastDate && !b.lastDate) return a.song.localeCompare(b.song, undefined, { numeric: true });
+        if (!a.lastDate && !b.lastDate) return compareOriginalLabels(a.song, b.song);
         if (!a.lastDate) return 1;
         if (!b.lastDate) return -1;
         const cmp = b.lastDate.localeCompare(a.lastDate);
         if (cmp !== 0) return cmp;
-        return a.song.localeCompare(b.song, undefined, { numeric: true });
+        return compareOriginalLabels(a.song, b.song);
       });
     } else {
-      // 'number' - por número como está
-      sorted.sort((a, b) => a.song.localeCompare(b.song, undefined, { numeric: true }));
+      sorted.sort((a, b) => compareOriginalLabels(a.song, b.song));
     }
 
     return sorted;
@@ -539,19 +594,22 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
     return `🏛️ *IGREJA CRISTÃ MARANATA*`;
   };
 
-  const getCategoryLabel = (cat: CategoryFilter) => {
-    switch (cat) {
-      case 'principais': return 'Louvores Principais';
-      case 'cias': return 'CIAS';
-      case 'clamor': return 'Louvores de Clamor';
-      case 'avulsos': return 'Louvores Avulsos';
-      case 'all': default: return 'Todos os Louvores';
-    }
+  const getCategoryLabel = (scope: EditionScope, sub: SubCategoryFilter) => {
+    const scopeName =
+      scope === '2018'
+        ? 'Coletânea 2018'
+        : scope === '2027'
+        ? 'Coletânea 2027'
+        : scope === 'cias'
+        ? 'Coletânea CIAS'
+        : 'Louvores Avulsos';
+    if (scope === 'cias' || scope === 'avulsos' || sub === 'all') return scopeName;
+    return sub === 'principais' ? `${scopeName} — Principais` : `${scopeName} — Clamor`;
   };
 
-  // 1. Compartilhar os louvores selecionados no ano (ex: Principais cantados 1 vez)
+  // 1. Compartilhar os louvores selecionados no ano
   const handleShareCurrentYearGroup = () => {
-    const catLabel = getCategoryLabel(category);
+    const catLabel = getCategoryLabel(editionScope, subFilter);
     const group = yearlyData.countGroups.find(g => g.times === selectedTimesFilter);
     const filterTitle = selectedTimesFilter === 'all' 
       ? 'Todos os Louvores' 
@@ -603,7 +661,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
 
   // 2. Compartilhar resumo consolidado anual de repetição
   const handleShareYearSummary = () => {
-    const catLabel = getCategoryLabel(category);
+    const catLabel = getCategoryLabel(editionScope, subFilter);
 
     let text = `${getChurchHeader()}\n`;
     text += `📊 *CONSOLIDADO DA TAXA DE REPETIÇÃO - ANO ${selectedYear}*\n\n`;
@@ -648,7 +706,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
 
   // 3. Compartilhar repetições em menos de 30 dias
   const handleShareFastRepeats = () => {
-    const catLabel = getCategoryLabel(category);
+    const catLabel = getCategoryLabel(editionScope, subFilter);
     const filterDesc = fastIntervalFilter === '7' 
       ? '≤ 7 Dias (mesma semana)' 
       : fastIntervalFilter === '15' 
@@ -701,7 +759,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
   // 4. Compartilhar detalhamento do mês ativo
   const handleShareMonthData = () => {
     if (!activeMonth) return;
-    const catLabel = getCategoryLabel(category);
+    const catLabel = getCategoryLabel(editionScope, subFilter);
     const monthSortLabel = monthSortBy === 'oldest_first'
       ? 'Cantou há mais tempo no mês ➔ Recente'
       : monthSortBy === 'newest_first'
@@ -785,31 +843,62 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
             </div>
           </div>
 
-          {/* Filtro de Categoria */}
-          <div className="w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-max">
-              {(
-                [
-                  { id: 'all', label: 'Todos' },
-                  { id: 'principais', label: 'Principais' },
-                  { id: 'cias', label: 'CIAS' },
-                  { id: 'clamor', label: 'Clamor' },
-                  { id: 'avulsos', label: 'Avulsos' },
-                ] as const
-              ).map(c => (
-                <button
-                  key={c.id}
-                  onClick={() => setCategory(c.id)}
-                  className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 ${
-                    category === c.id
-                      ? 'bg-white text-indigo-600 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  {c.label}
-                </button>
-              ))}
+          {/* Seletor Independente de Coletânea + Sub-filtro */}
+          <div className="flex flex-col sm:items-end gap-2 w-full sm:w-auto">
+            <div className="w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-max">
+                {(
+                  [
+                    { id: '2018', label: 'Coletânea 2018' },
+                    { id: '2027', label: 'Coletânea 2027' },
+                    { id: 'cias', label: 'CIAS' },
+                    { id: 'avulsos', label: 'Avulsos' },
+                  ] as const
+                ).map(ed => (
+                  <button
+                    key={ed.id}
+                    onClick={() => setEditionScope(ed.id)}
+                    className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 ${
+                      editionScope === ed.id
+                        ? ed.id === '2027'
+                          ? 'bg-sky-600 text-white shadow-xs'
+                          : ed.id === 'cias'
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : ed.id === 'avulsos'
+                          ? 'bg-amber-500 text-white shadow-xs'
+                          : 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    {ed.label}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {(editionScope === '2018' || editionScope === '2027') && (
+              <div className="flex items-center gap-1 bg-slate-50 border border-slate-200/70 p-1 rounded-xl w-max">
+                {(
+                  [
+                    { id: 'all', label: `Todos da ${editionScope}` },
+                    { id: 'principais', label: 'Principais' },
+                    { id: 'clamor', label: 'Clamor' },
+                  ] as const
+                ).map(c => (
+                  <button
+                    key={c.id}
+                    onClick={() => setSubFilter(c.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 ${
+                      subFilter === c.id
+                        ? 'bg-slate-900 text-white shadow-xs'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

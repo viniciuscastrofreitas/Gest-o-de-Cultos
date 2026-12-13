@@ -15,11 +15,27 @@ export interface ServiceAttendance {
   ebdVisitorsCias?: number;
 }
 
+export type CatalogEdition = '2018' | '2027';
+export type ServiceOriginEdition = CatalogEdition | 'integrated';
+export type SongEdition = '2018' | '2027' | 'integrated' | 'cias' | 'avulso' | 'group';
+
+export interface ServiceSongEntry {
+  edition: SongEdition;
+  catalogEntryId?: string;
+  musicId?: string;
+  number?: number | null;
+  title: string;
+  category?: string;
+  label: string;
+}
+
 export interface ServiceRecord {
   id: string;
   date: string;
   description: string; // EBD, DOM, ou Dia da Semana
   songs: string[];
+  collectionEdition?: ServiceOriginEdition;
+  songEntries?: ServiceSongEntry[];
   roles: ServiceRoles;
   attendance?: ServiceAttendance;
   updatedAt?: string;
@@ -29,6 +45,8 @@ export interface ServiceDraft {
   date: string;
   description: string;
   songs: string[];
+  collectionEdition?: ServiceOriginEdition;
+  songEntries?: ServiceSongEntry[];
   roles: ServiceRoles;
   attendance?: ServiceAttendance;
 }
@@ -53,6 +71,7 @@ export interface AppMetaUpdatedAt {
   customSongs?: number;
   customWorkers?: number;
   praiseCollection?: number;
+  praiseCollection2027?: number;
 }
 
 export interface AppData {
@@ -63,6 +82,7 @@ export interface AppData {
   draft?: ServiceDraft;
   learningList?: PraiseLearningItem[];
   praiseCollection?: string[];
+  praiseCollection2027?: string[];
   deletedIds?: string[];
   metaUpdatedAt?: AppMetaUpdatedAt;
   localUpdatedAt?: number;

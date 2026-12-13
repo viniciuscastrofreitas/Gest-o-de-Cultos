@@ -8,9 +8,16 @@ interface Props {
   customSongs: string[];
   learningList: PraiseLearningItem[];
   praiseCollection: string[];
+  praiseCollection2027?: string[];
   pendingCloudSync?: boolean;
   syncStatus?: 'synced' | 'syncing' | 'local' | 'error';
-  onRestore: (history: ServiceRecord[], customSongs: string[], learningList: PraiseLearningItem[], praiseCollection: string[]) => void;
+  onRestore: (
+    history: ServiceRecord[],
+    customSongs: string[],
+    learningList: PraiseLearningItem[],
+    praiseCollection: string[],
+    praiseCollection2027?: string[]
+  ) => void;
   onForceSync: () => Promise<boolean> | void;
   onGuaranteeLocalSave: () => Promise<boolean> | boolean;
 }
@@ -20,6 +27,7 @@ const BackupRestore: React.FC<Props> = ({
   customSongs,
   learningList,
   praiseCollection,
+  praiseCollection2027,
   pendingCloudSync = false,
   syncStatus = 'local',
   onRestore,
@@ -77,7 +85,7 @@ const BackupRestore: React.FC<Props> = ({
   }, []);
 
   const handleBackup = () => {
-    const dataStr = JSON.stringify({ history, customSongs, learningList, praiseCollection }, null, 2);
+    const dataStr = JSON.stringify({ history, customSongs, learningList, praiseCollection, praiseCollection2027 }, null, 2);
     const blob = new Blob([dataStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -95,7 +103,13 @@ const BackupRestore: React.FC<Props> = ({
         const json = JSON.parse(event.target?.result as string);
         if (json && Array.isArray(json.history)) {
           if (window.confirm("Restaurar backup? Isso substituirá seus dados atuais.")) {
-            onRestore(json.history, json.customSongs || [], json.learningList || [], json.praiseCollection || []);
+            onRestore(
+              json.history,
+              json.customSongs || [],
+              json.learningList || [],
+              json.praiseCollection || [],
+              json.praiseCollection2027
+            );
           }
         }
       } catch (err) { alert("Arquivo inválido."); }

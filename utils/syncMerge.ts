@@ -1,6 +1,14 @@
 import { AppData, PraiseLearningItem, ServiceRecord } from '../types';
 import { DEFAULT_WORKERS_LIST } from '../constants';
 import { normalizeServiceDescription, parseLocalDate, toLocalDateString } from './dateUtils';
+import {
+  buildInitial2027List,
+  formatDualPipeDisplay,
+  getCanonicalSongKey,
+  hasDualCatalogFormat,
+  sanitizeCollection2018,
+  sanitizeCollection2027,
+} from './praiseCatalog';
 
 export const normalizeHistoryRecords = (records: ServiceRecord[]): ServiceRecord[] => {
   return records.map((r) => {
@@ -23,7 +31,9 @@ const recordContentMatches = (a: ServiceRecord, b: ServiceRecord): boolean => {
   return (
     a.date === b.date &&
     a.description === b.description &&
+    (a.collectionEdition || '2018') === (b.collectionEdition || '2018') &&
     JSON.stringify(a.songs) === JSON.stringify(b.songs) &&
+    JSON.stringify(a.songEntries || []) === JSON.stringify(b.songEntries || []) &&
     JSON.stringify(a.roles) === JSON.stringify(b.roles) &&
     JSON.stringify(a.attendance || {}) === JSON.stringify(b.attendance || {})
   );
@@ -157,20 +167,26 @@ export const mergeAppData = (
     return (b.description || '').localeCompare(a.description || '');
   });
 
-  // Merge learningList por música, mantendo updatedAt mais recente
+  // Merge learningList por identidade musical mantendo formato integrado "N18 / N27 — Título"
   const localLearning = local.learningList || [];
   const remoteLearning = Array.isArray(remote.learningList) ? remote.learningList : [];
   const learningMap = new Map<string, PraiseLearningItem>();
   for (const item of remoteLearning) {
-    learningMap.set(item.song, item);
+    const key = getCanonicalSongKey(item.song);
+    const existing = learningMap.get(key);
+    if (!existing || toMillis(item.updatedAt) > toMillis(existing.updatedAt)) {
+      learningMap.set(key, { ...item, song: formatDualPipeDisplay(item.song) });
+    }
   }
   for (const item of localLearning) {
-    const existing = learningMap.get(item.song);
+    const key = getCanonicalSongKey(item.song);
+    const normalizedItem: PraiseLearningItem = { ...item, song: formatDualPipeDisplay(item.song) };
+    const existing = learningMap.get(key);
     if (!existing) {
-      learningMap.set(item.song, item);
+      learningMap.set(key, normalizedItem);
       shouldPushToCloud = true;
     } else if (toMillis(item.updatedAt) > toMillis(existing.updatedAt)) {
-      learningMap.set(item.song, item);
+      learningMap.set(key, normalizedItem);
       shouldPushToCloud = true;
     }
   }
@@ -221,30 +237,57 @@ export const mergeAppData = (
     }
   }
 
-  // Merge praiseCollection com carimbo independente
+  // Merge praiseCollection (Coletânea 2018 + CIAS + Avulsos) garantindo separação limpa sem formato "N18 / N27"
   const localCollection = local.praiseCollection || [];
   const remoteCollection = Array.isArray(remote.praiseCollection) ? remote.praiseCollection : [];
   const localCollectionTs = localMeta.praiseCollection || 0;
   const remoteCollectionTs = remoteMeta.praiseCollection || 0;
+  const localHasDual = hasDualCatalogFormat(localCollection);
+  const remoteHasDual = hasDualCatalogFormat(remoteCollection);
   let mergedCollection = localCollection;
 
-  if (localCollectionTs > remoteCollectionTs) {
-    mergedCollection = localCollection;
-    if (!arraysEqual(localCollection, remoteCollection)) {
+  if (localHasDual || remoteHasDual) {
+    mergedCollection = sanitizeCollection2018([...localCollection, ...remoteCollection], mergedCustomSongs);
+    if (remoteHasDual || !arraysEqual(mergedCollection, remoteCollection)) {
+      shouldPushToCloud = true;
+    }
+  } else if (localCollectionTs > remoteCollectionTs) {
+    mergedCollection = sanitizeCollection2018(localCollection, mergedCustomSongs);
+    if (!arraysEqual(mergedCollection, remoteCollection)) {
       shouldPushToCloud = true;
     }
   } else if (remoteCollectionTs > localCollectionTs && remoteCollection.length > 0) {
-    mergedCollection = remoteCollection;
+    mergedCollection = sanitizeCollection2018(remoteCollection, mergedCustomSongs);
   } else if (remoteCollection.length > 0) {
-    const extraLocalSongs = localCollection.filter((s) => !remoteCollection.includes(s));
+    const cleanRemote = sanitizeCollection2018(remoteCollection, mergedCustomSongs);
+    const cleanLocal = sanitizeCollection2018(localCollection, mergedCustomSongs);
+    const extraLocalSongs = cleanLocal.filter((s) => !cleanRemote.includes(s));
     if (extraLocalSongs.length > 0) {
-      mergedCollection = [...remoteCollection, ...extraLocalSongs].sort((a, b) =>
-        a.localeCompare(b, undefined, { numeric: true })
-      );
+      mergedCollection = sanitizeCollection2018([...cleanRemote, ...extraLocalSongs], mergedCustomSongs);
       shouldPushToCloud = true;
     } else {
-      mergedCollection = remoteCollection;
+      mergedCollection = cleanRemote;
     }
+  } else {
+    mergedCollection = sanitizeCollection2018(localCollection, mergedCustomSongs);
+  }
+
+  // Merge praiseCollection2027 (Coletânea 2027 independente)
+  const local2027 = local.praiseCollection2027 || buildInitial2027List();
+  const remote2027 = Array.isArray(remote.praiseCollection2027) ? remote.praiseCollection2027 : [];
+  const local2027Ts = localMeta.praiseCollection2027 || 0;
+  const remote2027Ts = remoteMeta.praiseCollection2027 || 0;
+  let mergedCollection2027 = sanitizeCollection2027(local2027);
+
+  if (remote2027.length === 0) {
+    shouldPushToCloud = true;
+  } else if (local2027Ts > remote2027Ts) {
+    mergedCollection2027 = sanitizeCollection2027(local2027);
+    if (!arraysEqual(mergedCollection2027, remote2027)) shouldPushToCloud = true;
+  } else if (remote2027Ts > local2027Ts) {
+    mergedCollection2027 = sanitizeCollection2027(remote2027);
+  } else {
+    mergedCollection2027 = sanitizeCollection2027([...remote2027, ...local2027]);
   }
 
   // Merge churchName com carimbo independente
@@ -274,6 +317,7 @@ export const mergeAppData = (
     customSongs: Math.max(localSongsTs, remoteSongsTs),
     customWorkers: Math.max(localWorkersTs, remoteWorkersTs),
     praiseCollection: Math.max(localCollectionTs, remoteCollectionTs),
+    praiseCollection2027: Math.max(local2027Ts, remote2027Ts),
   };
 
   const changedFromLocal =
@@ -286,6 +330,7 @@ export const mergeAppData = (
     !arraysEqual(mergedCustomSongs, localCustomSongs) ||
     !arraysEqual(mergedWorkers, localWorkers) ||
     !arraysEqual(mergedCollection, localCollection) ||
+    !arraysEqual(mergedCollection2027, local2027) ||
     mergedChurch !== localChurch ||
     !arraysEqual(mergedDeletedIds, localDeleted);
 
@@ -298,6 +343,7 @@ export const mergeAppData = (
       draft: local.draft, // Nunca sobrescrever o rascunho em preenchimento
       learningList: mergedLearningList,
       praiseCollection: mergedCollection,
+      praiseCollection2027: mergedCollection2027,
       deletedIds: mergedDeletedIds,
       metaUpdatedAt: mergedMetaUpdatedAt,
       localUpdatedAt: changedFromLocal ? Date.now() : (local.localUpdatedAt || Date.now()),

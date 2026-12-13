@@ -20,6 +20,17 @@ import { supabase } from './supabase';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineBanner } from './components/OfflineBanner';
 import { isGroupHeaderOrMarker } from './utils/praiseCategories';
+import {
+  buildInitial2027List,
+  compareSongsByNumber,
+  formatDualPipeDisplay,
+  formatEditionSongDisplay,
+  getCanonicalSongKey,
+  hasDualCatalogFormat,
+  resolveSongEntryFromText,
+  sanitizeCollection2018,
+  sanitizeCollection2027,
+} from './utils/praiseCatalog';
 import { parseLocalDate, toLocalDateString, normalizeServiceDescription } from './utils/dateUtils';
 import { mergeAppData, normalizeHistoryRecords } from './utils/syncMerge';
 
@@ -30,6 +41,7 @@ const computePersistentSignature = (data: {
   customWorkers?: string[];
   learningList?: PraiseLearningItem[];
   praiseCollection?: string[];
+  praiseCollection2027?: string[];
   deletedIds?: string[];
 }) =>
   JSON.stringify({
@@ -39,6 +51,7 @@ const computePersistentSignature = (data: {
     customWorkers: data.customWorkers || [],
     learningList: data.learningList || [],
     praiseCollection: data.praiseCollection || [],
+    praiseCollection2027: data.praiseCollection2027 || [],
     deletedIds: data.deletedIds || [],
   });
 
@@ -74,10 +87,17 @@ const App: React.FC = () => {
   const [customSongs, setCustomSongs] = useState<string[]>(() => cachedInitial?.customSongs || []);
   const [praiseCollection, setPraiseCollection] = useState<string[]>(() => {
     if (cachedInitial?.praiseCollection && cachedInitial.praiseCollection.length > 0) {
-      return cachedInitial.praiseCollection;
+      return hasDualCatalogFormat(cachedInitial.praiseCollection)
+        ? sanitizeCollection2018(cachedInitial.praiseCollection, cachedInitial?.customSongs)
+        : sanitizeCollection2018(cachedInitial.praiseCollection, cachedInitial?.customSongs);
     }
-    return [...new Set([...INITIAL_PRAISE_LIST, ...(cachedInitial?.customSongs || [])])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return sanitizeCollection2018(INITIAL_PRAISE_LIST, cachedInitial?.customSongs);
   });
+  const [praiseCollection2027, setPraiseCollection2027] = useState<string[]>(() =>
+    cachedInitial?.praiseCollection2027 && cachedInitial.praiseCollection2027.length > 0
+      ? sanitizeCollection2027(cachedInitial.praiseCollection2027)
+      : buildInitial2027List()
+  );
   const [customWorkers, setCustomWorkers] = useState<string[]>(() => cachedInitial?.customWorkers || DEFAULT_WORKERS_LIST);
   const [learningList, setLearningList] = useState<PraiseLearningItem[]>(() => cachedInitial?.learningList || []);
   const [deletedIds, setDeletedIds] = useState<string[]>(() => cachedInitial?.deletedIds || []);
@@ -114,12 +134,15 @@ const App: React.FC = () => {
         ...cachedInitial.draft,
         date: today,
         description: normalizeServiceDescription(today, cachedInitial.draft.description),
+        collectionEdition: cachedInitial.draft.collectionEdition || 'integrated',
       };
     }
     return {
       date: today,
       description: normalizeServiceDescription(today, ''),
       songs: [],
+      collectionEdition: 'integrated',
+      songEntries: [],
       roles: { ...emptyRoles },
       attendance: {}
     };
@@ -137,10 +160,12 @@ const App: React.FC = () => {
     learningList: cachedInitial?.learningList || [],
     praiseCollection:
       cachedInitial?.praiseCollection && cachedInitial.praiseCollection.length > 0
-        ? cachedInitial.praiseCollection
-        : [...new Set([...INITIAL_PRAISE_LIST, ...(cachedInitial?.customSongs || [])])].sort((a, b) =>
-            a.localeCompare(b, undefined, { numeric: true })
-          ),
+        ? sanitizeCollection2018(cachedInitial.praiseCollection, cachedInitial?.customSongs)
+        : sanitizeCollection2018(INITIAL_PRAISE_LIST, cachedInitial?.customSongs),
+    praiseCollection2027:
+      cachedInitial?.praiseCollection2027 && cachedInitial.praiseCollection2027.length > 0
+        ? sanitizeCollection2027(cachedInitial.praiseCollection2027)
+        : buildInitial2027List(),
     deletedIds: cachedInitial?.deletedIds || [],
     metaUpdatedAt: cachedInitial?.metaUpdatedAt || {},
     localUpdatedAt: cachedInitial?.localUpdatedAt || Date.now(),
@@ -201,6 +226,9 @@ const App: React.FC = () => {
           setCustomWorkers(mergeResult.merged.customWorkers || DEFAULT_WORKERS_LIST);
           setLearningList(mergeResult.merged.learningList || []);
           setPraiseCollection(mergeResult.merged.praiseCollection || []);
+          if (mergeResult.merged.praiseCollection2027) {
+            setPraiseCollection2027(mergeResult.merged.praiseCollection2027);
+          }
           setDeletedIds(mergeResult.merged.deletedIds || []);
 
           await saveData(mergeResult.merged);
@@ -232,6 +260,7 @@ const App: React.FC = () => {
           customWorkers: mergeResult.merged.customWorkers,
           learningList: mergeResult.merged.learningList,
           praiseCollection: mergeResult.merged.praiseCollection,
+          praiseCollection2027: mergeResult.merged.praiseCollection2027 || buildInitial2027List(),
           deletedIds: mergeResult.merged.deletedIds || [],
           metaUpdatedAt: mergeResult.merged.metaUpdatedAt || {},
         };
@@ -468,10 +497,15 @@ const App: React.FC = () => {
             const loadedCustomSongs = data.customSongs ?? latestDataRef.current.customSongs;
             const loadedWorkers = data.customWorkers ?? latestDataRef.current.customWorkers;
             const loadedLearning = data.learningList ?? latestDataRef.current.learningList;
-            const loadedCollection =
+            const rawLoadedCollection =
               data.praiseCollection && data.praiseCollection.length > 0
                 ? data.praiseCollection
                 : latestDataRef.current.praiseCollection;
+            const loadedCollection = sanitizeCollection2018(rawLoadedCollection, loadedCustomSongs);
+            const loadedCollection2027 =
+              data.praiseCollection2027 && data.praiseCollection2027.length > 0
+                ? sanitizeCollection2027(data.praiseCollection2027)
+                : latestDataRef.current.praiseCollection2027 || buildInitial2027List();
             const loadedDeletedIds = data.deletedIds ?? latestDataRef.current.deletedIds ?? [];
             const loadedPending = Boolean(data.pendingCloudSync);
             const loadedLastSynced = data.lastSyncedCloudAt ?? lastCloudUpdateRef.current;
@@ -482,6 +516,7 @@ const App: React.FC = () => {
                   ...data.draft,
                   date: today,
                   description: normalizeServiceDescription(today, data.draft.description),
+                  collectionEdition: data.draft.collectionEdition || 'integrated',
                 }
               : latestDataRef.current.draft;
 
@@ -493,6 +528,7 @@ const App: React.FC = () => {
               draft: normalizedDraft,
               learningList: loadedLearning,
               praiseCollection: loadedCollection,
+              praiseCollection2027: loadedCollection2027,
               deletedIds: loadedDeletedIds,
               metaUpdatedAt: data.metaUpdatedAt ?? latestDataRef.current.metaUpdatedAt ?? {},
               localUpdatedAt: data.localUpdatedAt || currentTs || Date.now(),
@@ -508,6 +544,7 @@ const App: React.FC = () => {
             if (loadedWorkers) setCustomWorkers(loadedWorkers);
             if (loadedLearning) setLearningList(loadedLearning);
             if (loadedCollection) setPraiseCollection(loadedCollection);
+            if (loadedCollection2027) setPraiseCollection2027(loadedCollection2027);
             setDeletedIds(loadedDeletedIds);
             setPendingCloudSync(loadedPending);
             if (normalizedDraft) setDraft(normalizedDraft);
@@ -595,6 +632,9 @@ const App: React.FC = () => {
       if (JSON.stringify(prevSnapshot.praiseCollection || []) !== JSON.stringify(praiseCollection)) {
         nextMetaUpdatedAt.praiseCollection = nowMs;
       }
+      if (JSON.stringify(prevSnapshot.praiseCollection2027 || []) !== JSON.stringify(praiseCollection2027)) {
+        nextMetaUpdatedAt.praiseCollection2027 = nowMs;
+      }
     }
 
     const currentSnapshot: AppData = {
@@ -605,6 +645,7 @@ const App: React.FC = () => {
       customWorkers,
       learningList,
       praiseCollection,
+      praiseCollection2027,
       deletedIds,
       metaUpdatedAt: nextMetaUpdatedAt,
     };
@@ -643,11 +684,13 @@ const App: React.FC = () => {
     } else {
       setSyncStatus('local');
     }
-  }, [history, churchName, customSongs, customWorkers, learningList, praiseCollection, deletedIds, isLoading, syncWithCloud]);
+  }, [history, churchName, customSongs, customWorkers, learningList, praiseCollection, praiseCollection2027, deletedIds, isLoading, syncWithCloud]);
 
   const fullSongList = useMemo(() => {
-    if (praiseCollection && praiseCollection.length > 0) return praiseCollection;
-    return [...new Set([...INITIAL_PRAISE_LIST, ...customSongs])].sort((a, b) => a.localeCompare(b));
+    if (praiseCollection && praiseCollection.length > 0) {
+      return sanitizeCollection2018(praiseCollection, customSongs);
+    }
+    return sanitizeCollection2018(INITIAL_PRAISE_LIST, customSongs);
   }, [customSongs, praiseCollection]);
 
   const onRenameSongInHistory = (oldName: string, newName: string) => {
@@ -657,6 +700,7 @@ const App: React.FC = () => {
       return {
         ...record,
         songs: record.songs.map((s) => (s === oldName ? newName : s)),
+        songEntries: record.songEntries?.map((e) => (e.label === oldName ? { ...e, label: newName, title: newName } : e)),
         updatedAt: nowIso,
       };
     });
@@ -667,8 +711,15 @@ const App: React.FC = () => {
   const songStats = useMemo(() => {
     const stats: Record<string, SongStats> = {};
     history.forEach(record => {
-      record.songs.forEach(song => {
-        if (isGroupHeaderOrMarker(song)) return;
+      const edition = record.collectionEdition || '2018';
+      record.songs.forEach((rawSong, idx) => {
+        if (isGroupHeaderOrMarker(rawSong)) return;
+        const storedEntry = record.songEntries?.[idx];
+        const song =
+          storedEntry?.label ||
+          (edition === 'integrated'
+            ? formatDualPipeDisplay(rawSong)
+            : formatEditionSongDisplay(rawSong, edition));
         if (!stats[song]) stats[song] = { song, count: 0, lastDate: null, history: [] };
         stats[song].count++;
         stats[song].history.push(record.date);
@@ -684,8 +735,16 @@ const App: React.FC = () => {
   const saveRecord = (data: Omit<ServiceRecord, 'id'>) => {
     const cleanDate = toLocalDateString(data.date);
     const nowIso = new Date().toISOString();
+    const recordEdition = data.collectionEdition || 'integrated';
+    const songEntries =
+      data.songEntries && data.songEntries.length === data.songs.length
+        ? data.songEntries
+        : data.songs.map((s) => resolveSongEntryFromText(s, recordEdition));
+
     const normalizedRecord: Omit<ServiceRecord, 'id'> = {
       ...data,
+      collectionEdition: recordEdition,
+      songEntries,
       date: cleanDate,
       description: normalizeServiceDescription(cleanDate, data.description),
       updatedAt: nowIso,
@@ -712,6 +771,8 @@ const App: React.FC = () => {
       date: today,
       description: normalizeServiceDescription(today, ''),
       songs: [],
+      collectionEdition: 'integrated',
+      songEntries: [],
       roles: { ...emptyRoles },
       attendance: {},
     };
@@ -769,7 +830,8 @@ const App: React.FC = () => {
     restoredHistory: ServiceRecord[],
     restoredCustomSongs: string[],
     restoredLearningList: PraiseLearningItem[],
-    restoredPraiseCollection: string[]
+    restoredPraiseCollection: string[],
+    restoredPraiseCollection2027?: string[]
   ) => {
     const nowIso = new Date().toISOString();
     const normalized = normalizeHistoryRecords(restoredHistory).map((r) => ({
@@ -785,10 +847,16 @@ const App: React.FC = () => {
       ])
     ).slice(0, 300);
 
+    const upgradedCollection = sanitizeCollection2018(restoredPraiseCollection, restoredCustomSongs);
+    const upgradedCollection2027 = restoredPraiseCollection2027 && restoredPraiseCollection2027.length > 0
+      ? sanitizeCollection2027(restoredPraiseCollection2027)
+      : buildInitial2027List();
+
     setHistory(normalized);
     setCustomSongs(restoredCustomSongs);
     setLearningList(restoredLearningList || []);
-    setPraiseCollection(restoredPraiseCollection || []);
+    setPraiseCollection(upgradedCollection);
+    setPraiseCollection2027(upgradedCollection2027);
     setDeletedIds(nextDeletedIds);
 
     const nowMs = Date.now();
@@ -797,12 +865,14 @@ const App: React.FC = () => {
         history: normalized,
         customSongs: restoredCustomSongs,
         learningList: restoredLearningList || [],
-        praiseCollection: restoredPraiseCollection || [],
+        praiseCollection: upgradedCollection,
+        praiseCollection2027: upgradedCollection2027,
         deletedIds: nextDeletedIds,
         metaUpdatedAt: {
           ...(latestDataRef.current.metaUpdatedAt || {}),
           customSongs: nowMs,
           praiseCollection: nowMs,
+          praiseCollection2027: nowMs,
         },
       },
       true
@@ -835,6 +905,8 @@ const App: React.FC = () => {
       date: cleanDate,
       description: initialDescription,
       songs: [],
+      collectionEdition: 'integrated',
+      songEntries: [],
       roles: { ...emptyRoles },
       attendance: {}
     });
@@ -1092,20 +1164,41 @@ const App: React.FC = () => {
         <PWAInstallButton variant="banner" />
         <OfflineBanner />
         <div className="px-4 py-10 md:p-16 animate-fadeIn max-w-4xl mx-auto">
-          {activeTab === 'new' && <ServiceForm onSave={saveRecord} songStats={songStats} fullSongList={fullSongList} workers={customWorkers} onRegisterNewSong={s => { if (isGroupHeaderOrMarker(s)) return; setCustomSongs(prev => [...prev, s]); setPraiseCollection(prev => [...new Set([...prev, s])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))); }} draft={draft} setDraft={setDraft} editingId={editingId} onCancelEdit={() => setEditingId(null)} />}
-          {activeTab === 'history' && <HistoryList history={history} workers={customWorkers} fullSongList={fullSongList} onDelete={handleDeleteRecord} onEdit={r => { setEditingId(r.id); setDraft({ ...r }); setActiveTab('new'); }} onClearAll={() => {}} onRegisterGap={handleRegisterGap} />}
+          {activeTab === 'new' && (
+            <ServiceForm
+              onSave={saveRecord}
+              history={history}
+              songStats={songStats}
+              fullSongList={fullSongList}
+              praiseCollection2027={praiseCollection2027}
+              customSongs={customSongs}
+              workers={customWorkers}
+              onRegisterNewSong={s => {
+                if (isGroupHeaderOrMarker(s)) return;
+                const clean = s.trim();
+                const key = getCanonicalSongKey(clean);
+                setCustomSongs(prev => prev.some(x => getCanonicalSongKey(x) === key) ? prev : [...prev, clean]);
+                setPraiseCollection(prev => prev.some(x => getCanonicalSongKey(x) === key) ? prev : [...prev, clean].sort(compareSongsByNumber));
+              }}
+              draft={draft}
+              setDraft={setDraft}
+              editingId={editingId}
+              onCancelEdit={() => setEditingId(null)}
+            />
+          )}
+          {activeTab === 'history' && <HistoryList history={history} workers={customWorkers} fullSongList={fullSongList} onDelete={handleDeleteRecord} onEdit={r => { setEditingId(r.id); setDraft({ ...r, collectionEdition: r.collectionEdition || '2018' }); setActiveTab('new'); }} onClearAll={() => {}} onRegisterGap={handleRegisterGap} />}
           {activeTab === 'attendance' && (
             <AttendanceAnalytics
               history={history}
               onUpdateHistory={handleUpdateHistory}
               onSelectRecordForEdit={r => {
                 setEditingId(r.id);
-                setDraft({ ...r });
+                setDraft({ ...r, collectionEdition: r.collectionEdition || '2018' });
                 setActiveTab('new');
               }}
             />
           )}
-          {activeTab === 'learning' && <PraiseLearningList fullSongList={fullSongList} learningList={learningList} setLearningList={setLearningList} />}
+          {activeTab === 'learning' && <PraiseLearningList fullSongList={fullSongList} praiseCollection2027={praiseCollection2027} learningList={learningList} setLearningList={setLearningList} />}
           {activeTab === 'workers' && <WorkerRanking history={history} workers={customWorkers} />}
           {activeTab === 'suggestions' && <WorkerStats history={history} workers={customWorkers} />}
           {activeTab === 'manage-workers' && <WorkerManager workers={customWorkers} setWorkers={setCustomWorkers} />}
@@ -1113,11 +1206,15 @@ const App: React.FC = () => {
             <CollectionsManager
               praiseCollection={praiseCollection}
               setPraiseCollection={setPraiseCollection}
+              praiseCollection2027={praiseCollection2027}
+              setPraiseCollection2027={setPraiseCollection2027}
               onRenameSongInHistory={onRenameSongInHistory}
               onAddSong={newSong => {
                 if (isGroupHeaderOrMarker(newSong)) return;
-                setCustomSongs(prev => prev.includes(newSong) ? prev : [...prev, newSong]);
-                setPraiseCollection(prev => [...new Set([...prev, newSong])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
+                const clean = newSong.trim();
+                const key = getCanonicalSongKey(clean);
+                setCustomSongs(prev => prev.some(x => getCanonicalSongKey(x) === key) ? prev : [...prev, clean]);
+                setPraiseCollection(prev => prev.some(x => getCanonicalSongKey(x) === key) ? prev : [...prev, clean].sort(compareSongsByNumber));
               }}
               onDeleteSongFromCollection={songToDelete => {
                 setCustomSongs(prev => prev.filter(s => s !== songToDelete));
@@ -1125,7 +1222,7 @@ const App: React.FC = () => {
               }}
             />
           )}
-          {activeTab === 'praise-ranking' && <RankingList songStats={songStats} fullSongList={fullSongList} />}
+          {activeTab === 'praise-ranking' && <RankingList history={history} songStats={songStats} fullSongList={fullSongList} />}
           {activeTab === 'repetition' && <RepetitionChart history={history} songStats={songStats} fullSongList={fullSongList} churchName={churchName} />}
           {activeTab === 'unplayed' && <UnplayedList fullSongList={fullSongList} history={history} />}
           {activeTab === 'settings' && (
@@ -1134,6 +1231,7 @@ const App: React.FC = () => {
               customSongs={customSongs}
               learningList={learningList}
               praiseCollection={praiseCollection}
+              praiseCollection2027={praiseCollection2027}
               pendingCloudSync={pendingCloudSync}
               syncStatus={syncStatus}
               onRestore={handleRestoreBackup}
