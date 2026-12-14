@@ -78,6 +78,7 @@ const ServiceForm: React.FC<Props> = ({
 }) => {
   const [filterMode, setFilterMode] = useState<PickerFilterMode>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [pendingSong, setPendingSong] = useState<{
@@ -679,72 +680,99 @@ const ServiceForm: React.FC<Props> = ({
             </div>
 
             <div className="space-y-4 pt-8 border-t border-slate-100 relative">
-              <div className="flex justify-between items-center">
+              <div className="flex flex-wrap justify-between items-center gap-2">
                 <Label>Hinos do Culto</Label>
-                {draft.songs.length > 0 && (
-                  <button onClick={handleShareHinosOnly} className="text-emerald-600 font-black text-[10px] uppercase tracking-widest flex items-center gap-1.5 mb-2 active:scale-95 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-100">
-                    <span className="material-icons text-sm">whatsapp</span>
-                    Enviar Lista
-                  </button>
-                )}
-              </div>
-
-              {/* FILTRO INTEGRADO DE BUSCA (SEM PRÉ-SELEÇÃO OBRIGATÓRIA) */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                  <span className="text-[10px] font-black text-slate-600 uppercase tracking-wider">
-                    Catálogo Integrado (2018 / 2027)
-                  </span>
-                  <span className="text-[9px] font-bold text-slate-400">
-                    Numeração: 2018 / 2027 • Histórico unificado por música
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(
-                    [
-                      { id: 'all', label: 'Todos (2018 / 2027)' },
-                      { id: 'cat2018', label: 'Categorias 2018' },
-                      { id: 'cat2027', label: 'Categorias 2027' },
-                      { id: 'cias', label: 'CIAS' },
-                      { id: 'avulsos', label: 'Avulsos' },
-                    ] as { id: PickerFilterMode; label: string }[]
-                  ).map(opt => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => handleSelectFilterMode(opt.id)}
-                      className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
-                        filterMode === opt.id
-                          ? 'bg-slate-900 text-white shadow-xs'
-                          : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                {(filterMode === 'cat2018' || filterMode === 'cat2027') && (
-                  <select
-                    value={selectedCategory}
-                    onChange={e => {
-                      setSelectedCategory(e.target.value);
-                      setShowSuggestions(true);
-                    }}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[11px] font-black text-slate-700 outline-none focus:border-indigo-500"
+                <div className="flex items-center gap-2 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsFilterOpen(prev => !prev)}
+                    className={`font-black text-[10px] uppercase tracking-widest flex items-center gap-1.5 active:scale-95 px-3 py-1.5 rounded-full border transition-all ${
+                      isFilterOpen || filterMode !== 'all'
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                        : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                    }`}
                   >
-                    <option value="ALL">
-                      Todas as Categorias ({filterMode === 'cat2018' ? '2018' : '2027'})
-                    </option>
-                    {activeCategories.map(cat => (
-                      <option key={cat.name} value={cat.name}>
-                        {cat.name} ({cat.min}–{cat.max})
-                      </option>
-                    ))}
-                  </select>
-                )}
+                    <span className="material-icons text-sm">tune</span>
+                    {filterMode !== 'all'
+                      ? filterMode === 'cat2018'
+                        ? 'Cat. 2018'
+                        : filterMode === 'cat2027'
+                        ? 'Cat. 2027'
+                        : filterMode === 'cias'
+                        ? 'CIAS'
+                        : 'Avulsos'
+                      : 'Filtrar'}
+                  </button>
+                  {filterMode !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilterMode('all');
+                        setSelectedCategory('ALL');
+                      }}
+                      title="Limpar filtro"
+                      className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center active:scale-95 transition-all"
+                    >
+                      <span className="material-icons text-sm">close</span>
+                    </button>
+                  )}
+                  {draft.songs.length > 0 && (
+                    <button onClick={handleShareHinosOnly} className="text-emerald-600 font-black text-[10px] uppercase tracking-widest flex items-center gap-1.5 active:scale-95 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-100">
+                      <span className="material-icons text-sm">whatsapp</span>
+                      Enviar Lista
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {isFilterOpen && (
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5 animate-fadeIn">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'all', label: 'Todos (2018 / 2027)' },
+                        { id: 'cat2018', label: 'Categorias 2018' },
+                        { id: 'cat2027', label: 'Categorias 2027' },
+                        { id: 'cias', label: 'CIAS' },
+                        { id: 'avulsos', label: 'Avulsos' },
+                      ] as { id: PickerFilterMode; label: string }[]
+                    ).map(opt => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectFilterMode(opt.id)}
+                        className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+                          filterMode === opt.id
+                            ? 'bg-slate-900 text-white shadow-xs'
+                            : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {(filterMode === 'cat2018' || filterMode === 'cat2027') && (
+                    <select
+                      value={selectedCategory}
+                      onChange={e => {
+                        setSelectedCategory(e.target.value);
+                        setShowSuggestions(true);
+                      }}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[11px] font-black text-slate-700 outline-none focus:border-indigo-500"
+                    >
+                      <option value="ALL">
+                        Todas as Categorias ({filterMode === 'cat2018' ? '2018' : '2027'})
+                      </option>
+                      {activeCategories.map(cat => (
+                        <option key={cat.name} value={cat.name}>
+                          {cat.name} ({cat.min}–{cat.max})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
 
               <div className="flex gap-2">
                 <input
@@ -842,7 +870,7 @@ const ServiceForm: React.FC<Props> = ({
                         className="p-3.5 hover:bg-slate-50 cursor-pointer border-b border-slate-50 font-bold text-xs flex justify-between items-center gap-2 transition-colors"
                       >
                         <div className="min-w-0 flex-1 space-y-1">
-                          <span className={item.entry.edition === 'cias' ? 'text-slate-600 block truncate' : 'text-slate-900 block truncate'}>
+                          <span className={item.entry.edition === 'cias' ? 'text-slate-600 block leading-snug break-words' : 'text-slate-900 block leading-snug break-words'}>
                             {item.displayLabel}
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -921,14 +949,16 @@ const ServiceForm: React.FC<Props> = ({
                         draggedIndex === i ? 'opacity-30' : ''
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <span className="material-icons text-slate-300 text-sm cursor-grab shrink-0">drag_indicator</span>
-                        <span className="font-bold text-slate-700 text-[13px] truncate">#{i + 1} {display}</span>
-                        {badgeText && (
-                          <span className={`text-[8px] font-black uppercase px-1.5 py-0.5 rounded border shrink-0 ${badgeColor}`}>
-                            {badgeText}
-                          </span>
-                        )}
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <span className="material-icons text-slate-300 text-sm cursor-grab shrink-0 mt-0.5">drag_indicator</span>
+                        <div className="min-w-0 flex-1">
+                          <span className="font-bold text-slate-700 text-[13px] leading-snug block break-words">#{i + 1} {display}</span>
+                          {badgeText && (
+                            <span className={`inline-block mt-1 text-[8px] font-black uppercase px-1.5 py-0.5 rounded border ${badgeColor}`}>
+                              {badgeText}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <button
                         type="button"

@@ -101,7 +101,13 @@ const UnplayedList: React.FC<Props> = ({ history }) => {
   const filteredCategories = useMemo(() => {
     const q = searchTerm.trim();
     return activeAnalytics.categoryStats.map((cat) => {
-      if (!q) return cat;
+      if (!q) {
+        return {
+          ...cat,
+          filteredUnplayed: cat.unplayedSongs,
+          filteredPlayed: cat.playedSongs,
+        };
+      }
       const filteredUnplayed = cat.unplayedSongs.filter(
         (s) =>
           matchesSongSearch(s.originalLabel, q) ||
