@@ -13,6 +13,8 @@ interface Props {
   songStats: Record<string, SongStats>;
   fullSongList?: string[];
   churchName?: string;
+  yearScope?: number | 'all';
+  onYearScopeChange?: (scope: number | 'all') => void;
 }
 
 type EditionScope = '2018' | '2027' | 'cias' | 'avulsos';
@@ -100,11 +102,11 @@ interface FastRepeatItem {
   servicesBetween: number;
 }
 
-export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
+export const RepetitionChart: React.FC<Props> = ({ history, churchName, yearScope, onYearScopeChange }) => {
   const [mainTab, setMainTab] = useState<MainTab>('ano');
   const [editionScope, setEditionScope] = useState<EditionScope>('2018');
   const [subFilter, setSubFilter] = useState<SubCategoryFilter>('all');
-  const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
+  const [selectedYear, setSelectedYear] = useState<number | 'all'>(() => yearScope ?? new Date().getFullYear());
   const [selectedMonthKey, setSelectedMonthKey] = useState<string | null>(null);
   const [selectedTimesFilter, setSelectedTimesFilter] = useState<number | 'all'>(1);
   const [sortBy, setSortBy] = useState<SortOrder>('number');
@@ -123,21 +125,33 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
     messageText: '',
   });
 
+  useEffect(() => {
+    if (yearScope !== undefined) {
+      setSelectedYear(yearScope);
+      setSelectedTimesFilter(1);
+    }
+  }, [yearScope]);
+
+  const handleSelectYear = (val: number | 'all') => {
+    setSelectedYear(val);
+    setSelectedTimesFilter(1);
+    onYearScopeChange?.(val);
+  };
+
   // Anos disponíveis ordenados
   const availableYears = useMemo(() => {
-    const years = new Set<number>();
+    const years = new Set<number>([new Date().getFullYear()]);
     history.forEach(r => {
       if (r.date) {
         const y = parseInt(r.date.substring(0, 4), 10);
         if (!isNaN(y)) years.add(y);
       }
     });
-    if (years.size === 0) years.add(new Date().getFullYear());
     return Array.from(years).sort((a, b) => b - a);
   }, [history]);
 
   useEffect(() => {
-    if (!availableYears.includes(selectedYear) && availableYears.length > 0) {
+    if (selectedYear !== 'all' && !availableYears.includes(selectedYear) && availableYears.length > 0) {
       setSelectedYear(availableYears[0]);
     }
   }, [availableYears, selectedYear]);
@@ -148,7 +162,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
   const fastRepetitionData = useMemo(() => {
     // Cultos ordenados cronologicamente do mais antigo para o mais novo
     const sortedServices = [...history]
-      .filter(r => r.date && r.date.startsWith(`${selectedYear}-`))
+      .filter(r => r.date && (selectedYear === 'all' || r.date.startsWith(`${selectedYear}-`)))
       .sort((a, b) => a.date.localeCompare(b.date));
 
     // Mapa de todas as datas em que cada hino foi cantado no ano
@@ -258,6 +272,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
 
     history.forEach(r => {
       if (!r.date) return;
+      if (selectedYear !== 'all' && !r.date.startsWith(`${selectedYear}-`)) return;
       const key = r.date.substring(0, 7);
 
       if (!monthMap.has(key)) {
@@ -326,7 +341,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
     });
 
     return list;
-  }, [history, editionScope, subFilter]);
+  }, [history, editionScope, subFilter, selectedYear]);
 
   // Mês selecionado para visualização no Tópico 3
   const activeMonth = useMemo(() => {
@@ -391,7 +406,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
   // DADOS DO ANO SELECIONADO (TÓPICO 1)
   // =========================================================================
   const yearlyData = useMemo(() => {
-    const yearRecords = history.filter(r => r.date && r.date.startsWith(`${selectedYear}-`));
+    const yearRecords = history.filter(r => r.date && (selectedYear === 'all' || r.date.startsWith(`${selectedYear}-`)));
     const songMap: Record<string, { count: number; lastDate: string | null }> = {};
     let totalExecs = 0;
 
@@ -624,8 +639,9 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
       ? 'Mais recente ➔ Cantou há mais tempo'
       : 'Por Número do Louvor';
 
+    const scopeTitle = selectedYear === 'all' ? 'HISTÓRICO GERAL' : `ANO ${selectedYear}`;
     let text = `${getChurchHeader()}\n`;
-    text += `📊 *TAXA DE REPETIÇÃO - ANO ${selectedYear}*\n\n`;
+    text += `📊 *TAXA DE REPETIÇÃO - ${scopeTitle}*\n\n`;
     text += `🎵 *Categoria:* ${catLabel}\n`;
     text += `📌 *Filtro:* ${filterTitle}${hasSearch ? ` (Busca: "${searchTerm}")` : ''}\n`;
     text += `🔀 *Ordenação:* ${sortLabel}\n`;
@@ -643,17 +659,18 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
       text += `\n`;
     }
 
+    const scopeLabelShort = selectedYear === 'all' ? 'Geral' : String(selectedYear);
     text += `─────────────────────────\n`;
-    text += `📈 *Resumo Geral de ${selectedYear}:*\n`;
+    text += `📈 *Resumo (${scopeLabelShort}):*\n`;
     text += `• Total de Cultos: ${yearlyData.servicesCount}\n`;
     text += `• Total de Execuções: ${yearlyData.totalExecs}\n`;
-    text += `• Hinos Únicos no Ano: ${yearlyData.uniqueCount}\n`;
+    text += `• Hinos Únicos no Período: ${yearlyData.uniqueCount}\n`;
     text += `• Taxa de Repetição Geral: ${yearlyData.overallRate.toFixed(1)}%\n\n`;
     text += `✨ *Maranata: O Senhor Jesus Vem!*`;
 
     setShareModalData({
       isOpen: true,
-      title: `${catLabel} - ${filterTitle} (${selectedYear})`,
+      title: `${catLabel} - ${filterTitle} (${scopeLabelShort})`,
       subtitle: `${songsToShare.length} louvores selecionados • ${sortLabel}`,
       messageText: text,
     });
@@ -663,10 +680,13 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
   const handleShareYearSummary = () => {
     const catLabel = getCategoryLabel(editionScope, subFilter);
 
+    const scopeTitle = selectedYear === 'all' ? 'HISTÓRICO GERAL' : `ANO ${selectedYear}`;
+    const scopeLabelShort = selectedYear === 'all' ? 'Geral' : String(selectedYear);
+
     let text = `${getChurchHeader()}\n`;
-    text += `📊 *CONSOLIDADO DA TAXA DE REPETIÇÃO - ANO ${selectedYear}*\n\n`;
+    text += `📊 *CONSOLIDADO DA TAXA DE REPETIÇÃO - ${scopeTitle}*\n\n`;
     text += `🎵 *Categoria:* ${catLabel}\n`;
-    text += `📅 *Ano Analisado:* ${selectedYear}\n`;
+    text += `📅 *Período Analisado:* ${scopeLabelShort}\n`;
     text += `⛪ *Cultos Realizados:* ${yearlyData.servicesCount}\n`;
     text += `🎶 *Total Cantado:* ${yearlyData.totalExecs} louvores\n`;
     text += `🌟 *Hinos Únicos:* ${yearlyData.uniqueCount}\n`;
@@ -687,7 +707,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
 
     if (topSongs.length > 0) {
       text += `\n─────────────────────────\n`;
-      text += `🔥 *MAIS CANTADOS EM ${selectedYear}:*\n`;
+      text += `🔥 *MAIS CANTADOS (${scopeLabelShort.toUpperCase()}):*\n`;
       topSongs.forEach((s, idx) => {
         text += `${idx + 1}. ${s.song} — ${s.count}x\n`;
       });
@@ -698,7 +718,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
 
     setShareModalData({
       isOpen: true,
-      title: `Resumo da Taxa de Repetição (${selectedYear})`,
+      title: `Resumo da Taxa de Repetição (${scopeLabelShort})`,
       subtitle: `${catLabel} • ${yearlyData.overallRate.toFixed(1)}% de repetição`,
       messageText: text,
     });
@@ -717,9 +737,11 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
 
     const list = displayedFastRepeats;
 
+    const scopeLabelShort = selectedYear === 'all' ? 'Geral' : String(selectedYear);
+
     let text = `⚠️ *ALERTA DE PROXIMIDADE - ICM*\n`;
     text += `${getChurchHeader()}\n\n`;
-    text += `📊 *REPETIÇÕES EM CURTO INTERVALO (${selectedYear})*\n`;
+    text += `📊 *REPETIÇÕES EM CURTO INTERVALO (${scopeLabelShort})*\n`;
     text += `🎵 *Categoria:* ${catLabel}\n`;
     text += `⏱ *Filtro de Intervalo:* ${filterDesc}\n`;
     text += `📋 *Episódios Listados:* ${list.length}\n`;
@@ -727,7 +749,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
     text += `─────────────────────────\n\n`;
 
     if (list.length === 0) {
-      text += `Nenhum hino repetiu neste intervalo em ${selectedYear}.\n\n`;
+      text += `Nenhum hino repetiu neste intervalo (${scopeLabelShort}).\n\n`;
     } else {
       list.forEach((item, idx) => {
         const intervalText = item.daysInterval === 0 
@@ -750,7 +772,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
 
     setShareModalData({
       isOpen: true,
-      title: `Repetições em < 30 Dias (${selectedYear})`,
+      title: `Repetições em < 30 Dias (${scopeLabelShort})`,
       subtitle: `${catLabel} • ${list.length} episódios`,
       messageText: text,
     });
@@ -959,13 +981,13 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
           <div className="flex flex-col gap-3 pb-3 border-b border-slate-100">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                Ano:
+                Período:
               </span>
               <div className="flex items-center gap-1 overflow-x-auto">
                 {availableYears.map(y => (
                   <button
                     key={y}
-                    onClick={() => { setSelectedYear(y); setSelectedTimesFilter(1); }}
+                    onClick={() => handleSelectYear(y)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all shrink-0 ${
                       selectedYear === y
                         ? 'bg-slate-900 text-white shadow-xs'
@@ -975,6 +997,16 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
                     {y}
                   </button>
                 ))}
+                <button
+                  onClick={() => handleSelectYear('all')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all shrink-0 ${
+                    selectedYear === 'all'
+                      ? 'bg-amber-500 text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  Geral
+                </button>
               </div>
             </div>
 
@@ -1005,7 +1037,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
                     Consolidado
                   </div>
                   <h3 className="text-sm sm:text-base font-black uppercase tracking-tight text-white">
-                    Taxa Geral de {selectedYear}
+                    {selectedYear === 'all' ? 'Taxa Geral (Todo o Histórico)' : `Taxa Geral de ${selectedYear}`}
                   </h3>
                   <p className="text-[11px] text-slate-300 font-medium leading-tight mt-0.5 max-w-xs">
                     <strong>{yearlyData.repeated} repetições</strong> de um total de <strong>{yearlyData.totalExecs} louvores</strong> cantados.
@@ -1126,7 +1158,9 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
               <div className="min-w-0">
                 <h4 className="text-xs font-black text-slate-900 uppercase tracking-tight truncate">
                   {selectedTimesFilter === 'all' 
-                    ? `Todos os Louvores de ${selectedYear}` 
+                    ? selectedYear === 'all' ? 'Todos os Louvores (Geral)' : `Todos os Louvores de ${selectedYear}`
+                    : selectedYear === 'all'
+                    ? `Cantados ${yearlyData.countGroups.find(g => g.times === selectedTimesFilter)?.label} (Geral)`
                     : `Cantados ${yearlyData.countGroups.find(g => g.times === selectedTimesFilter)?.label} em ${selectedYear}`}
                 </h4>
                 <p className="text-[9px] text-slate-500 font-semibold">
@@ -1284,17 +1318,19 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
                 Repetições em Menos de 30 Dias
               </h3>
               <p className="text-[11px] text-slate-500 font-semibold">
-                Louvores que voltaram a ser cantados em um curto intervalo de tempo em {selectedYear}
+                {selectedYear === 'all'
+                  ? 'Louvores que voltaram a ser cantados em um curto intervalo de tempo (Histórico Geral)'
+                  : `Louvores que voltaram a ser cantados em um curto intervalo de tempo em ${selectedYear}`}
               </p>
             </div>
 
             {/* Seletor de Ano Rápido */}
-            <div className="flex items-center gap-1 self-start sm:self-auto">
-              <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider mr-1">Ano:</span>
+            <div className="flex items-center gap-1 self-start sm:self-auto flex-wrap">
+              <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider mr-1">Período:</span>
               {availableYears.map(y => (
                 <button
                   key={y}
-                  onClick={() => setSelectedYear(y)}
+                  onClick={() => handleSelectYear(y)}
                   className={`px-3 py-1 rounded-xl text-xs font-black transition-all ${
                     selectedYear === y
                       ? 'bg-rose-600 text-white shadow-xs'
@@ -1304,6 +1340,16 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
                   {y}
                 </button>
               ))}
+              <button
+                onClick={() => handleSelectYear('all')}
+                className={`px-3 py-1 rounded-xl text-xs font-black transition-all ${
+                  selectedYear === 'all'
+                    ? 'bg-amber-500 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                Geral
+              </button>
             </div>
           </div>
 
@@ -1313,7 +1359,7 @@ export const RepetitionChart: React.FC<Props> = ({ history, churchName }) => {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <span className="text-[8.5px] font-black text-rose-300 uppercase tracking-widest block mb-1">
-                    Taxa de Repetição em &lt; 30 Dias ({selectedYear})
+                    Taxa de Repetição em &lt; 30 Dias ({selectedYear === 'all' ? 'Geral' : selectedYear})
                   </span>
                   <h4 className="text-sm sm:text-base font-black uppercase tracking-tight text-white">
                     {fastRepetitionData.songsWithFastRepeatCount} de {fastRepetitionData.totalUniqueSongsInYear} hinos únicos

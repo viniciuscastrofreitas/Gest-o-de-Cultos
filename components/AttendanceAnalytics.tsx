@@ -1,10 +1,11 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { ServiceRecord, ServiceAttendance } from '../types';
 import { parseLocalDate, normalizeServiceDescription } from '../utils/dateUtils';
 
 interface Props {
   history: ServiceRecord[];
+  yearScope?: number | 'all';
   onUpdateHistory: (newHistory: ServiceRecord[]) => void;
   onSelectRecordForEdit?: (record: ServiceRecord) => void;
 }
@@ -59,7 +60,7 @@ export const calculateAttendance = (record: ServiceRecord): AttendanceCalculated
   }
 };
 
-const AttendanceAnalytics: React.FC<Props> = ({ history, onUpdateHistory, onSelectRecordForEdit }) => {
+const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUpdateHistory, onSelectRecordForEdit }) => {
   const [periodFilter, setPeriodFilter] = useState<'30' | '90' | '180' | 'year' | 'all'>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
@@ -69,12 +70,20 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, onUpdateHistory, onSele
   
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    setPeriodFilter('all');
+  }, [yearScope]);
+
   // Parse de registros ordenados da data mais antiga para mais recente para os gráficos
   const calculatedList = useMemo(() => {
-    return history
+    const base =
+      yearScope === 'all'
+        ? history
+        : history.filter(r => r.date && r.date.startsWith(`${yearScope}-`));
+    return base
       .map(r => calculateAttendance(r))
       .sort((a, b) => new Date(a.record.date + 'T12:00:00').getTime() - new Date(b.record.date + 'T12:00:00').getTime());
-  }, [history]);
+  }, [history, yearScope]);
 
   // Filtro de período
   const filteredList = useMemo(() => {
@@ -357,7 +366,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, onUpdateHistory, onSele
   // Exportar histórico real em Excel (.xlsx)
   const handleExportRealData = () => {
     try {
-      const dataToExport = history.map(r => {
+      const dataToExport = calculatedList.map(c => c.record).map(r => {
         const att = r.attendance || {};
         const isEBD = r.description.toUpperCase().includes('EBD');
         const calculated = calculateAttendance(r);
@@ -628,13 +637,25 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, onUpdateHistory, onSele
           {/* Período */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 custom-scrollbar">
             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-2 shrink-0">Período:</span>
-            {[
-              { id: 'all', label: 'Todo o Histórico' },
-              { id: 'year', label: 'Ano Atual' },
-              { id: '180', label: '6 Meses' },
-              { id: '90', label: '90 Dias' },
-              { id: '30', label: '30 Dias' },
-            ].map(tab => (
+            {(yearScope === 'all'
+              ? [
+                  { id: 'all', label: 'Todo o Histórico' },
+                  { id: 'year', label: 'Ano Atual' },
+                  { id: '180', label: '6 Meses' },
+                  { id: '90', label: '90 Dias' },
+                  { id: '30', label: '30 Dias' },
+                ]
+              : typeof yearScope === 'number' && yearScope === new Date().getFullYear()
+              ? [
+                  { id: 'all', label: `Todo o Ano (${yearScope})` },
+                  { id: '180', label: '6 Meses' },
+                  { id: '90', label: '90 Dias' },
+                  { id: '30', label: '30 Dias' },
+                ]
+              : [
+                  { id: 'all', label: `Todo o Ano (${yearScope})` },
+                ]
+            ).map(tab => (
               <button
                 key={tab.id}
                 onClick={() => setPeriodFilter(tab.id as any)}

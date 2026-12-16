@@ -10,6 +10,7 @@ import {
 interface Props {
   fullSongList?: string[];
   history: ServiceRecord[];
+  yearScope?: number | 'all';
 }
 
 const formatPercent = (val: number) => val.toFixed(1).replace('.', ',');
@@ -59,7 +60,7 @@ const EDITION_STYLES: Record<
   },
 };
 
-const UnplayedList: React.FC<Props> = ({ history }) => {
+const UnplayedList: React.FC<Props> = ({ history, yearScope = 'all' }) => {
   const [selectedEdition, setSelectedEdition] = useState<AnalyticsEditionScope>('2018');
   const [searchTerm, setSearchTerm] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -144,12 +145,13 @@ const UnplayedList: React.FC<Props> = ({ history }) => {
 
   const handleShareEditionCategoryReport = () => {
     const editionLabel = EDITION_STYLES[selectedEdition].title.toUpperCase();
+    const scopeLabel = yearScope === 'all' ? 'Todo o histórico registrado' : `Ano ${yearScope}`;
     const periodLabel =
       startDate || endDate
-        ? `Período: ${startDate ? startDate.split('-').reverse().join('/') : 'início'} até ${
+        ? `Período (${yearScope === 'all' ? 'Geral' : yearScope}): ${startDate ? startDate.split('-').reverse().join('/') : 'início'} até ${
             endDate ? endDate.split('-').reverse().join('/') : 'hoje'
           }`
-        : 'Todo o histórico registrado';
+        : scopeLabel;
 
     let text = `📊 *RELATÓRIO POR CATEGORIA — ${editionLabel}*\n`;
     text += `📅 ${periodLabel}\n`;
@@ -191,7 +193,7 @@ const UnplayedList: React.FC<Props> = ({ history }) => {
             Hinos Restantes &amp; Categorias
           </h2>
           <p className="text-[10px] text-slate-400 font-black mt-1 uppercase tracking-[0.2em]">
-            Categorias e percentuais por coletânea • Histórico cruzado por identidade musical
+            {yearScope === 'all' ? 'Histórico Geral' : `Ano ${yearScope}`} • Categorias e percentuais por coletânea • Identidade musical cruzada
           </p>
         </div>
 

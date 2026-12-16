@@ -18,6 +18,9 @@ const AuthForm: React.FC<AuthFormProps> = ({ onSuccess }) => {
     setError(null);
 
     try {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('Dispositivo offline. Conecte-se à internet para entrar.');
+      }
       const { error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password: password.trim(),
@@ -26,7 +29,18 @@ const AuthForm: React.FC<AuthFormProps> = ({ onSuccess }) => {
       if (error) throw error;
       onSuccess();
     } catch (err: any) {
-      setError(err.message === 'Invalid login credentials' ? 'E-mail ou senha incorretos.' : err.message);
+      const msg = err?.message || '';
+      if (msg === 'Invalid login credentials') {
+        setError('E-mail ou senha incorretos.');
+      } else if (
+        err?.name === 'AuthRetryableFetchError' ||
+        msg.includes('Failed to fetch') ||
+        msg.includes('network_unavailable')
+      ) {
+        setError('Sem conexão com o servidor no momento. Verifique sua internet e tente novamente.');
+      } else {
+        setError(msg || 'Não foi possível entrar no momento.');
+      }
     } finally {
       setLoading(false);
     }

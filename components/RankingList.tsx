@@ -12,6 +12,7 @@ interface Props {
   songStats?: Record<string, SongStats>;
   fullSongList?: string[];
   history?: ServiceRecord[];
+  yearScope?: number | 'all';
 }
 
 type RankingTab = '2018' | '2027' | 'cias' | 'avulsos' | 'consolidated';
@@ -25,7 +26,7 @@ const formatDateStr = (dateStr: string | null) => {
   return `${day}/${month}/${year}`;
 };
 
-const RankingList: React.FC<Props> = ({ history = [] }) => {
+const RankingList: React.FC<Props> = ({ history = [], yearScope = 'all' }) => {
   const [activeTab, setActiveTab] = useState<RankingTab>('2018');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -170,7 +171,7 @@ const RankingList: React.FC<Props> = ({ history = [] }) => {
                 Estatísticas &amp; Histórico
               </h2>
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-0.5">
-                Coletânea 2018 e Coletânea 2027 independentes • Identidade musical consolidada
+                {yearScope === 'all' ? 'Histórico Geral' : `Ciclo ${yearScope}`} • Coletânea 2018 e Coletânea 2027 independentes • Identidade musical consolidada
               </p>
             </div>
           </div>

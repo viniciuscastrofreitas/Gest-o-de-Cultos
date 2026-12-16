@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { ServiceRecord } from '../types';
 
-interface Props { history: ServiceRecord[]; workers: string[]; }
+interface Props { history: ServiceRecord[]; workers: string[]; yearScope?: number | 'all'; }
 
 const CULTOS = [
   { id: 'GERAL', label: 'GERAL', fullName: 'GERAL', roles: ['gate', 'praise', 'word'] },
@@ -15,7 +15,7 @@ const CULTOS = [
   { id: 'DOM', label: 'DOM', fullName: 'DOM', roles: ['gate', 'praise', 'word'] }
 ];
 
-const WorkerStats: React.FC<Props> = ({ history, workers }) => {
+const WorkerStats: React.FC<Props> = ({ history, workers, yearScope = 'all' }) => {
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
   const [expandedRoles, setExpandedRoles] = useState<Record<string, boolean>>({});
 
@@ -23,6 +23,7 @@ const WorkerStats: React.FC<Props> = ({ history, workers }) => {
 
   const getStats = (dayFullName: string | null, role: 'gate' | 'praise' | 'word') => {
     const today = new Date(); today.setHours(12, 0, 0, 0);
+    const scopePrefix = yearScope === 'all' ? null : `${yearScope}-`;
     return officialWorkers.map(name => {
       const filtered = history.filter(r => {
         if (dayFullName && r.description !== dayFullName) return false;
@@ -39,10 +40,13 @@ const WorkerStats: React.FC<Props> = ({ history, workers }) => {
         return value === name;
       }).sort((a, b) => b.date.localeCompare(a.date));
       
+      const yearCount = scopePrefix
+        ? filtered.filter(r => r.date && r.date.startsWith(scopePrefix)).length
+        : filtered.length;
       const lastDate = filtered[0]?.date || null;
       let daysSince = Infinity;
       if (lastDate) daysSince = Math.ceil((today.getTime() - new Date(lastDate + 'T12:00:00').getTime()) / (1000 * 60 * 60 * 24));
-      return { name, lastDate, daysSince };
+      return { name, lastDate, daysSince, yearCount };
     }).sort((a, b) => b.daysSince - a.daysSince);
   };
 
@@ -93,9 +97,12 @@ const WorkerStats: React.FC<Props> = ({ history, workers }) => {
                           {stats.map((worker, i) => (
                             <div key={worker.name} className={`flex items-center justify-between p-4 rounded-2xl border transition-all ${i === 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-white border-slate-100'}`}>
                               <span className={`text-xs font-black uppercase tracking-tight ${i === 0 ? 'text-emerald-700' : 'text-slate-700'}`}>{worker.name}</span>
-                              <div className="text-right">
+                              <div className="text-right flex flex-col items-end">
                                 <span className={`text-[9px] font-black uppercase tracking-widest ${worker.daysSince === Infinity ? 'text-indigo-600' : 'text-slate-400'}`}>
                                   {worker.daysSince === Infinity ? 'NUNCA' : `${worker.daysSince}d`}
+                                </span>
+                                <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wider">
+                                  {yearScope === 'all' ? `${worker.yearCount}x geral` : `${worker.yearCount}x em ${yearScope}`}
                                 </span>
                               </div>
                             </div>

@@ -55,6 +55,7 @@ const BackupRestore: React.FC<Props> = ({
   };
 
   const fetchLastSync = async (userId: string) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     try {
       const { data } = await supabase.from('user_data').select('updated_at').eq('user_id', userId).maybeSingle();
       if (data) setLastSyncDate(data.updated_at);
@@ -62,14 +63,17 @@ const BackupRestore: React.FC<Props> = ({
   };
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      const u = session?.user ?? null;
-      setUser(u);
-      if (u) {
-        fetchLastSync(u.id);
-        checkConnection();
-      }
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        const u = session?.user ?? null;
+        setUser(u);
+        if (u) {
+          fetchLastSync(u.id);
+          checkConnection();
+        }
+      })
+      .catch(() => {});
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       const u = session?.user ?? null;
       setUser(u);

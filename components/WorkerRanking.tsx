@@ -3,9 +3,9 @@ import React, { useState, useMemo } from 'react';
 import { ServiceRecord } from '../types';
 
 interface WorkerEvent { date: string; description: string; isAlpendre?: boolean; }
-interface Props { history: ServiceRecord[]; workers: string[]; }
+interface Props { history: ServiceRecord[]; workers: string[]; yearScope?: number | 'all'; }
 
-const WorkerRanking: React.FC<Props> = ({ history, workers }) => {
+const WorkerRanking: React.FC<Props> = ({ history, workers, yearScope = 'all' }) => {
   const [modalData, setModalData] = useState<{ worker: string, role: string, events: WorkerEvent[] } | null>(null);
 
   const stats = useMemo(() => {
@@ -60,7 +60,9 @@ const WorkerRanking: React.FC<Props> = ({ history, workers }) => {
       <div className="space-y-10 animate-fadeIn pb-10 max-w-4xl mx-auto">
         <div className="px-2">
           <h2 className="text-2xl font-black text-white tracking-tight uppercase">Ranking Obreiros</h2>
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">Total de atos acumulados</p>
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">
+            {yearScope === 'all' ? 'Total de atos acumulados (Geral)' : `Atos acumulados em ${yearScope}`}
+          </p>
         </div>
 
         <div className="grid gap-8">

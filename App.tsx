@@ -112,6 +112,8 @@ const App: React.FC = () => {
   const [user, setUser] = useState<any>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'synced' | 'syncing' | 'local' | 'error'>('local');
+  const currentCalendarYear = new Date().getFullYear();
+  const [yearScope, setYearScope] = useState<number | 'all'>(() => new Date().getFullYear());
 
   const [hasCheckedCloud, setHasCheckedCloud] = useState(false);
   const lastCloudUpdateRef = useRef<string | null>(cachedInitial?.lastSyncedCloudAt ?? null);
@@ -387,6 +389,7 @@ const App: React.FC = () => {
     const handleOnline = () => {
       isOfflineRef.current = false;
       setIsOffline(false);
+      void supabase.auth.startAutoRefresh().catch(() => {});
       if (userRef.current && (latestDataRef.current.pendingCloudSync || !hasCheckedCloudRef.current)) {
         void syncWithCloud();
       }
@@ -395,6 +398,7 @@ const App: React.FC = () => {
       isOfflineRef.current = true;
       setIsOffline(true);
       setSyncStatus('local');
+      void supabase.auth.stopAutoRefresh().catch(() => {});
     };
     const handleFlushBeforeHide = () => {
       // Garante persistência local síncrona ao minimizar/fechar o app no celular
@@ -423,8 +427,12 @@ const App: React.FC = () => {
     };
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
+        void supabase.auth.stopAutoRefresh().catch(() => {});
         handleFlushBeforeHide();
       } else if (document.visibilityState === 'visible') {
+        if (!isOfflineRef.current) {
+          void supabase.auth.startAutoRefresh().catch(() => {});
+        }
         handleWakeSync();
       }
     };
@@ -434,6 +442,10 @@ const App: React.FC = () => {
     window.addEventListener('pagehide', handleFlushBeforeHide);
     window.addEventListener('focus', handleWakeSync);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      void supabase.auth.stopAutoRefresh().catch(() => {});
+    }
 
     // Recupera sessão com segurança sem quebrar se o token estiver expirado
     supabase.auth
@@ -569,7 +581,7 @@ const App: React.FC = () => {
   }, [syncWithCloud]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || isOffline) return;
     const channel = supabase
       .channel(`db-sync-${user.id}`)
       .on(
@@ -594,7 +606,7 @@ const App: React.FC = () => {
       window.clearInterval(intervalId);
       supabase.removeChannel(channel);
     };
-  }, [user, syncWithCloud]);
+  }, [user, isOffline, syncWithCloud]);
 
   useEffect(() => {
     if (user && !isLoading && !hasCheckedCloud && !isOffline) {
@@ -707,6 +719,23 @@ const App: React.FC = () => {
     setHistory(nextHistory);
     commitPersistentMutation({ history: nextHistory }, true);
   };
+
+  const availableYears = useMemo(() => {
+    const years = new Set<number>([currentCalendarYear]);
+    history.forEach((r) => {
+      if (r.date && /^\d{4}/.test(r.date)) {
+        const y = parseInt(r.date.slice(0, 4), 10);
+        if (!isNaN(y)) years.add(y);
+      }
+    });
+    return Array.from(years).sort((a, b) => b - a);
+  }, [history, currentCalendarYear]);
+
+  const scopedHistory = useMemo(() => {
+    if (yearScope === 'all') return history;
+    const prefix = `${yearScope}-`;
+    return history.filter((r) => r.date && r.date.startsWith(prefix));
+  }, [history, yearScope]);
 
   const songStats = useMemo(() => {
     const stats: Record<string, SongStats> = {};
@@ -1164,6 +1193,75 @@ const App: React.FC = () => {
         <PWAInstallButton variant="banner" />
         <OfflineBanner />
         <div className="px-4 py-10 md:p-16 animate-fadeIn max-w-4xl mx-auto">
+          {(activeTab === 'history' ||
+            activeTab === 'attendance' ||
+            activeTab === 'unplayed' ||
+            activeTab === 'praise-ranking' ||
+            activeTab === 'repetition' ||
+            activeTab === 'workers' ||
+            activeTab === 'suggestions') && (
+            <div className="mb-6 bg-[#1e293b] border border-white/10 rounded-3xl p-4 sm:px-5 sm:py-3.5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
+                  <span className="material-icons text-base">calendar_today</span>
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-black text-white uppercase tracking-widest block">
+                    Ciclo / Ano dos Dados
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-400 block truncate">
+                    {yearScope === 'all'
+                      ? `Exibindo todo o histórico (${history.length} cultos)`
+                      : `Exibindo ${scopedHistory.length} culto(s) de ${yearScope}${
+                          yearScope === currentCalendarYear ? ' (Ano Vigente)' : ''
+                        }`}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0 no-scrollbar">
+                {availableYears.map((y) => {
+                  const isActive = yearScope === y;
+                  const isCurrent = y === currentCalendarYear;
+                  return (
+                    <button
+                      key={y}
+                      type="button"
+                      onClick={() => setYearScope(y)}
+                      className={`px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shrink-0 flex items-center gap-1.5 ${
+                        isActive
+                          ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
+                          : 'bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10'
+                      }`}
+                    >
+                      <span>{y}</span>
+                      {isCurrent && (
+                        <span
+                          className={`text-[8px] px-1.5 py-0.5 rounded-md ${
+                            isActive ? 'bg-white/20 text-white' : 'bg-indigo-500/20 text-indigo-300'
+                          }`}
+                        >
+                          Atual
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setYearScope('all')}
+                  className={`px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shrink-0 ${
+                    yearScope === 'all'
+                      ? 'bg-amber-500 text-white shadow-lg shadow-amber-500/30'
+                      : 'bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10'
+                  }`}
+                >
+                  Geral (Todos)
+                </button>
+              </div>
+            </div>
+          )}
+
           {activeTab === 'new' && (
             <ServiceForm
               onSave={saveRecord}
@@ -1186,10 +1284,23 @@ const App: React.FC = () => {
               onCancelEdit={() => setEditingId(null)}
             />
           )}
-          {activeTab === 'history' && <HistoryList history={history} workers={customWorkers} fullSongList={fullSongList} onDelete={handleDeleteRecord} onEdit={r => { setEditingId(r.id); setDraft({ ...r, collectionEdition: r.collectionEdition || '2018' }); setActiveTab('new'); }} onClearAll={() => {}} onRegisterGap={handleRegisterGap} />}
+          {activeTab === 'history' && (
+            <HistoryList
+              history={scopedHistory}
+              fullHistory={history}
+              yearScope={yearScope}
+              workers={customWorkers}
+              fullSongList={fullSongList}
+              onDelete={handleDeleteRecord}
+              onEdit={r => { setEditingId(r.id); setDraft({ ...r, collectionEdition: r.collectionEdition || '2018' }); setActiveTab('new'); }}
+              onClearAll={() => {}}
+              onRegisterGap={handleRegisterGap}
+            />
+          )}
           {activeTab === 'attendance' && (
             <AttendanceAnalytics
               history={history}
+              yearScope={yearScope}
               onUpdateHistory={handleUpdateHistory}
               onSelectRecordForEdit={r => {
                 setEditingId(r.id);
@@ -1199,8 +1310,8 @@ const App: React.FC = () => {
             />
           )}
           {activeTab === 'learning' && <PraiseLearningList fullSongList={fullSongList} praiseCollection2027={praiseCollection2027} learningList={learningList} setLearningList={setLearningList} />}
-          {activeTab === 'workers' && <WorkerRanking history={history} workers={customWorkers} />}
-          {activeTab === 'suggestions' && <WorkerStats history={history} workers={customWorkers} />}
+          {activeTab === 'workers' && <WorkerRanking history={scopedHistory} workers={customWorkers} yearScope={yearScope} />}
+          {activeTab === 'suggestions' && <WorkerStats history={history} workers={customWorkers} yearScope={yearScope} />}
           {activeTab === 'manage-workers' && <WorkerManager workers={customWorkers} setWorkers={setCustomWorkers} />}
           {activeTab === 'collections' && (
             <CollectionsManager
@@ -1222,9 +1333,9 @@ const App: React.FC = () => {
               }}
             />
           )}
-          {activeTab === 'praise-ranking' && <RankingList history={history} songStats={songStats} fullSongList={fullSongList} />}
-          {activeTab === 'repetition' && <RepetitionChart history={history} songStats={songStats} fullSongList={fullSongList} churchName={churchName} />}
-          {activeTab === 'unplayed' && <UnplayedList fullSongList={fullSongList} history={history} />}
+          {activeTab === 'praise-ranking' && <RankingList history={scopedHistory} songStats={songStats} fullSongList={fullSongList} yearScope={yearScope} />}
+          {activeTab === 'repetition' && <RepetitionChart history={history} songStats={songStats} fullSongList={fullSongList} churchName={churchName} yearScope={yearScope} onYearScopeChange={setYearScope} />}
+          {activeTab === 'unplayed' && <UnplayedList fullSongList={fullSongList} history={scopedHistory} yearScope={yearScope} />}
           {activeTab === 'settings' && (
             <BackupRestore
               history={history}

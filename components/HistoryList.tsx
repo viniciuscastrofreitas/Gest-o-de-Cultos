@@ -6,6 +6,8 @@ import { CATALOG_2027, matchesSongSearch } from '../utils/praiseCatalog';
 
 interface Props {
   history: ServiceRecord[];
+  fullHistory?: ServiceRecord[];
+  yearScope?: number | 'all';
   workers?: string[];
   fullSongList?: string[];
   onDelete: (id: string) => void;
@@ -17,7 +19,9 @@ interface Props {
 }
 
 const HistoryList: React.FC<Props> = ({ 
-  history, 
+  history,
+  fullHistory,
+  yearScope,
   workers = [], 
   fullSongList = [], 
   onDelete, 
@@ -191,7 +195,9 @@ const HistoryList: React.FC<Props> = ({
     const timeDiff = today.getTime() - startOfYear.getTime();
     const maxDays = Math.max(1, Math.ceil(timeDiff / (1000 * 60 * 60 * 24)));
 
-    // Scan calendar days of the entire history range of this year
+    const sourceForGaps = fullHistory || history;
+
+    // Scan calendar days of the current year
     for (let i = maxDays; i > 0; i--) {
       const d = new Date(today.getTime() - i * 24 * 60 * 60 * 1000);
       const dayOfWeek = d.getDay(); // 0 Sunday, 5 Friday
@@ -205,7 +211,7 @@ const HistoryList: React.FC<Props> = ({
       const formattedDateStr = `${dateStr}/${monthStr}/${year}`;
       const dateQuery = `${year}-${monthStr}-${dateStr}`;
 
-      const dayRecords = history.filter(r => r.date === dateQuery);
+      const dayRecords = sourceForGaps.filter(r => r.date === dateQuery);
       const dayNameStr = ['DOMINGO', 'SEGUNDA-FEIRA', 'TERÇA-FEIRA', 'QUARTA-FEIRA', 'QUINTA-FEIRA', 'SEXTA-FEIRA', 'SÁBADO'][dayOfWeek];
 
       if (dayOfWeek === 0) { // Sundays have EBD and DOM nighttime
@@ -277,7 +283,7 @@ const HistoryList: React.FC<Props> = ({
       recordCompleteness, 
       maxDays 
     };
-  }, [history, ignoredGaps]);
+  }, [history, fullHistory, ignoredGaps]);
 
   const generateSingleReport = (r: ServiceRecord) => {
     const d = parseLocalDate(r.date) || new Date();
@@ -355,7 +361,13 @@ const HistoryList: React.FC<Props> = ({
           </div>
           <h2 className="text-2xl font-black text-white uppercase tracking-tighter">Histórico de Cultos</h2>
         </div>
-        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest font-mono">Consulte todos os registros anteriores</p>
+        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest font-mono">
+          {yearScope === 'all'
+            ? 'Consulte todos os registros anteriores (Geral)'
+            : yearScope
+            ? `Registros do ciclo ${yearScope}`
+            : 'Consulte todos os registros anteriores'}
+        </p>
       </div>
 
       {/* SUB-TABS INTERNAS */}

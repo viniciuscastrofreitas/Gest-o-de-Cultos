@@ -85,6 +85,8 @@ const ServiceForm: React.FC<Props> = ({
     entry: ServiceSongEntry;
     diff: number | null;
     lastDate: string | null;
+    yearCount: number;
+    referenceYear: number;
     consolidatedCount: number;
     occurrences: { date: string; edition: string }[];
   } | null>(null);
@@ -176,6 +178,11 @@ const ServiceForm: React.FC<Props> = ({
     () => extractCustomAvulsosFromCollection(fullSongList, customSongs),
     [fullSongList, customSongs]
   );
+
+  const referenceYear = useMemo(() => {
+    const parsed = parseInt((draft.date || '').slice(0, 4), 10);
+    return !isNaN(parsed) ? parsed : new Date().getFullYear();
+  }, [draft.date]);
 
   // Mapa consolidado de histórico por musicId (cruzando 2018, 2027 e listas integradas)
   const usageLookup = useMemo(() => {
@@ -346,10 +353,15 @@ const ServiceForm: React.FC<Props> = ({
         }
       }
 
+      const yearPrefix = `${referenceYear}-`;
+      const yearCount = musList.filter(u => u.date.startsWith(yearPrefix)).length;
+
       setPendingSong({
         entry,
         diff: diffDays,
         lastDate: latestDate,
+        yearCount,
+        referenceYear,
         consolidatedCount: musList.length,
         occurrences: musList,
       });
@@ -849,6 +861,7 @@ const ServiceForm: React.FC<Props> = ({
                       ? usageLookup.byMusicId.get(item.entry.musicId) || []
                       : [];
                     const usageCount = musHistory.length;
+                    const yearCount = musHistory.filter(u => u.date.startsWith(`${referenceYear}-`)).length;
                     const lastDateRaw = musHistory[0]?.date || null;
                     let isRecent = false;
                     let formattedLast = '';
@@ -887,15 +900,27 @@ const ServiceForm: React.FC<Props> = ({
 
                         <div className="flex items-center gap-2 shrink-0">
                           {usageCount > 0 ? (
-                            <span
-                              className={`text-[9px] font-black px-2 py-0.5 rounded-lg border ${
-                                isRecent
-                                  ? 'bg-rose-50 text-rose-600 border-rose-200'
-                                  : 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                              }`}
-                            >
-                              {usageCount}x{formattedLast ? ` • ${formattedLast}` : ''}
-                            </span>
+                            yearCount > 0 ? (
+                              <span
+                                className={`text-[9px] font-black px-2 py-0.5 rounded-lg border ${
+                                  isRecent
+                                    ? 'bg-rose-50 text-rose-600 border-rose-200'
+                                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                }`}
+                              >
+                                {yearCount}x em {referenceYear}{formattedLast ? ` • ${formattedLast}` : ''}
+                              </span>
+                            ) : (
+                              <span
+                                className={`text-[9px] font-black px-2 py-0.5 rounded-lg border ${
+                                  isRecent
+                                    ? 'bg-rose-50 text-rose-600 border-rose-200'
+                                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                                }`}
+                              >
+                                0x no ano • {isRecent && formattedLast ? formattedLast : `${usageCount}x geral`}
+                              </span>
+                            )
                           ) : (
                             <span className="text-[9px] font-black px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
                               Nunca cantado
@@ -1164,9 +1189,15 @@ const ServiceForm: React.FC<Props> = ({
 
               <div className="mb-8 space-y-4 w-full">
                 <div className="flex flex-wrap justify-center gap-3">
+                  <div className="bg-emerald-50 px-5 py-2.5 rounded-2xl border border-emerald-100">
+                    <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest mb-1">
+                      Em {pendingSong.referenceYear}
+                    </p>
+                    <p className="text-xl font-black text-emerald-700">{pendingSong.yearCount}x</p>
+                  </div>
                   <div className="bg-indigo-50 px-5 py-2.5 rounded-2xl border border-indigo-100">
                     <p className="text-[9px] font-black text-indigo-400 uppercase tracking-widest mb-1">
-                      Histórico Consolidado
+                      Histórico Geral
                     </p>
                     <p className="text-xl font-black text-indigo-700">{pendingSong.consolidatedCount}x</p>
                   </div>
