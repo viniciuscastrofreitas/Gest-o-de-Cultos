@@ -502,9 +502,9 @@ export const generatePastoralPdf = (
           accent: COLORS.indigoMid,
         },
         {
-          label: 'Total de Visitantes',
-          value: String(data.attendance.sumVisitors),
-          sub: `${data.attendance.visitorPercent.toLocaleString('pt-BR')}% do público total`,
+          label: 'Média de Visitantes / Culto',
+          value: data.attendance.avgVisitors.toLocaleString('pt-BR'),
+          sub: `${data.attendance.visitorPercent.toLocaleString('pt-BR')}% da média de público`,
           accent: COLORS.emeraldBright,
         },
         {

@@ -1802,7 +1802,7 @@ export const buildPastoralReportData = (
         severity: 'positive',
         category: 'Frequência',
         title: `Boa presença de visitantes (${visitorPercent.toLocaleString('pt-BR')}%)`,
-        detail: `Total de ${sumVisitors} presenças de visitantes no período.`,
+        detail: `Média de ${avgVisitors.toLocaleString('pt-BR')} visitantes por culto (${visitorPercent.toLocaleString('pt-BR')}% da média de público).`,
       });
     }
 
