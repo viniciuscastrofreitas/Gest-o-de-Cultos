@@ -1,8 +1,9 @@
 
 import React, { useState, useMemo } from 'react';
-import { ServiceRecord } from '../types';
+import { ServiceRecord, WorkerRolesMap } from '../types';
+import { getWorkerRole, getWorkerRoleMeta } from '../utils/workerRoles';
 
-interface Props { history: ServiceRecord[]; workers: string[]; yearScope?: number | 'all'; }
+interface Props { history: ServiceRecord[]; workers: string[]; workerRoles?: WorkerRolesMap; yearScope?: number | 'all'; }
 
 const CULTOS = [
   { id: 'GERAL', label: 'GERAL', fullName: 'GERAL', roles: ['gate', 'praise', 'word'] },
@@ -15,7 +16,7 @@ const CULTOS = [
   { id: 'DOM', label: 'DOM', fullName: 'DOM', roles: ['gate', 'praise', 'word'] }
 ];
 
-const WorkerStats: React.FC<Props> = ({ history, workers, yearScope = 'all' }) => {
+const WorkerStats: React.FC<Props> = ({ history, workers, workerRoles, yearScope = 'all' }) => {
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
   const [expandedRoles, setExpandedRoles] = useState<Record<string, boolean>>({});
 
@@ -94,10 +95,15 @@ const WorkerStats: React.FC<Props> = ({ history, workers, yearScope = 'all' }) =
                       </button>
                       {isRoleExpanded && (
                         <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fadeIn">
-                          {stats.map((worker, i) => (
-                            <div key={worker.name} className={`flex items-center justify-between p-4 rounded-2xl border transition-all ${i === 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-white border-slate-100'}`}>
-                              <span className={`text-xs font-black uppercase tracking-tight ${i === 0 ? 'text-emerald-700' : 'text-slate-700'}`}>{worker.name}</span>
-                              <div className="text-right flex flex-col items-end">
+                          {stats.map((worker, i) => {
+                            const roleMeta = getWorkerRoleMeta(getWorkerRole(worker.name, workerRoles));
+                            return (
+                            <div key={worker.name} className={`flex items-center justify-between gap-2 p-4 rounded-2xl border transition-all ${i === 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-white border-slate-100'}`}>
+                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                <span className={`text-xs font-black uppercase tracking-tight truncate ${i === 0 ? 'text-emerald-700' : 'text-slate-700'}`}>{worker.name}</span>
+                                <span className={`text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded border shrink-0 ${roleMeta.badgeClass}`}>{roleMeta.label}</span>
+                              </div>
+                              <div className="text-right flex flex-col items-end shrink-0">
                                 <span className={`text-[9px] font-black uppercase tracking-widest ${worker.daysSince === Infinity ? 'text-indigo-600' : 'text-slate-400'}`}>
                                   {worker.daysSince === Infinity ? 'NUNCA' : `${worker.daysSince}d`}
                                 </span>
@@ -106,7 +112,8 @@ const WorkerStats: React.FC<Props> = ({ history, workers, yearScope = 'all' }) =
                                 </span>
                               </div>
                             </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </div>

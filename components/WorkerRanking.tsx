@@ -1,11 +1,12 @@
 
 import React, { useState, useMemo } from 'react';
-import { ServiceRecord } from '../types';
+import { ServiceRecord, WorkerRolesMap } from '../types';
+import { getWorkerRole, getWorkerRoleMeta } from '../utils/workerRoles';
 
 interface WorkerEvent { date: string; description: string; isAlpendre?: boolean; }
-interface Props { history: ServiceRecord[]; workers: string[]; yearScope?: number | 'all'; }
+interface Props { history: ServiceRecord[]; workers: string[]; workerRoles?: WorkerRolesMap; yearScope?: number | 'all'; }
 
-const WorkerRanking: React.FC<Props> = ({ history, workers, yearScope = 'all' }) => {
+const WorkerRanking: React.FC<Props> = ({ history, workers, workerRoles, yearScope = 'all' }) => {
   const [modalData, setModalData] = useState<{ worker: string, role: string, events: WorkerEvent[] } | null>(null);
 
   const stats = useMemo(() => {
@@ -66,11 +67,18 @@ const WorkerRanking: React.FC<Props> = ({ history, workers, yearScope = 'all' })
         </div>
 
         <div className="grid gap-8">
-          {stats.map((worker) => (
+          {stats.map((worker) => {
+            const roleMeta = getWorkerRoleMeta(getWorkerRole(worker.name, workerRoles));
+            return (
             <div key={worker.name} className="bg-white rounded-[3rem] overflow-hidden shadow-2xl border border-slate-100">
-              <div className="bg-slate-50 px-8 md:px-10 py-8 flex justify-between items-center relative overflow-hidden border-b border-slate-100">
-                <h3 className="text-slate-900 font-black text-xl tracking-tight uppercase relative z-10">{worker.name}</h3>
-                <div className="bg-amber-500 text-white px-5 py-2 rounded-full font-black text-[10px] shadow-lg flex items-center gap-2 relative z-10 shadow-amber-500/20">
+              <div className="bg-slate-50 px-8 md:px-10 py-8 flex justify-between items-center gap-3 relative overflow-hidden border-b border-slate-100">
+                <div className="flex flex-wrap items-center gap-2.5 min-w-0 relative z-10">
+                  <h3 className="text-slate-900 font-black text-xl tracking-tight uppercase truncate">{worker.name}</h3>
+                  <span className={`text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg border shrink-0 ${roleMeta.badgeClass}`}>
+                    {roleMeta.label}
+                  </span>
+                </div>
+                <div className="bg-amber-500 text-white px-5 py-2 rounded-full font-black text-[10px] shadow-lg flex items-center gap-2 relative z-10 shadow-amber-500/20 shrink-0">
                   <span className="material-icons text-[14px]">military_tech</span>
                   {worker.total} ATOS
                 </div>
@@ -81,7 +89,8 @@ const WorkerRanking: React.FC<Props> = ({ history, workers, yearScope = 'all' })
                 <StatBox label="Palavra" count={worker.word.length} icon="record_voice_over" onClick={() => setModalData({ worker: worker.name, role: 'Palavra', events: worker.word })} />
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { INITIAL_PRAISE_LIST, DEFAULT_WORKERS_LIST } from './constants';
-import { AppData, ServiceRecord, SongStats, ServiceDraft, PraiseLearningItem } from './types';
+import { AppData, ServiceRecord, SongStats, ServiceDraft, PraiseLearningItem, WorkerRolesMap } from './types';
 import ServiceForm from './components/ServiceForm';
 import HistoryList from './components/HistoryList';
 import RankingList from './components/RankingList';
@@ -14,6 +14,7 @@ import PraiseLearningList from './components/PraiseLearningList';
 import WorkerManager from './components/WorkerManager';
 import CollectionsManager from './components/CollectionsManager';
 import AttendanceAnalytics from './components/AttendanceAnalytics';
+import PastoralReport from './components/PastoralReport';
 import AuthForm from './components/AuthForm';
 import { initDB, saveData, loadData, getImmediateCachedData } from './db';
 import { supabase } from './supabase';
@@ -39,6 +40,7 @@ const computePersistentSignature = (data: {
   churchName?: string;
   customSongs?: string[];
   customWorkers?: string[];
+  workerRoles?: WorkerRolesMap;
   learningList?: PraiseLearningItem[];
   praiseCollection?: string[];
   praiseCollection2027?: string[];
@@ -49,6 +51,7 @@ const computePersistentSignature = (data: {
     churchName: data.churchName || '',
     customSongs: data.customSongs || [],
     customWorkers: data.customWorkers || [],
+    workerRoles: data.workerRoles || {},
     learningList: data.learningList || [],
     praiseCollection: data.praiseCollection || [],
     praiseCollection2027: data.praiseCollection2027 || [],
@@ -74,7 +77,7 @@ const App: React.FC = () => {
   // 1. CARREGAMENTO INSTANTÂNEO DIRETO DO DISCO DO CELULAR (0ms de espera)
   const cachedInitial = getImmediateCachedData();
 
-  const [activeTab, setActiveTab] = useState<'new' | 'history' | 'attendance' | 'unplayed' | 'learning' | 'praise-ranking' | 'repetition' | 'workers' | 'suggestions' | 'manage-workers' | 'collections' | 'settings'>('new');
+  const [activeTab, setActiveTab] = useState<'new' | 'history' | 'attendance' | 'pastoral-report' | 'unplayed' | 'learning' | 'praise-ranking' | 'repetition' | 'workers' | 'suggestions' | 'manage-workers' | 'collections' | 'settings'>('new');
   const [history, setHistory] = useState<ServiceRecord[]>(() => normalizeHistoryRecords(cachedInitial?.history || []));
   const [churchName, setChurchName] = useState<string>(() => {
     const cached = cachedInitial?.churchName;
@@ -99,6 +102,7 @@ const App: React.FC = () => {
       : buildInitial2027List()
   );
   const [customWorkers, setCustomWorkers] = useState<string[]>(() => cachedInitial?.customWorkers || DEFAULT_WORKERS_LIST);
+  const [workerRoles, setWorkerRoles] = useState<WorkerRolesMap>(() => cachedInitial?.workerRoles || {});
   const [learningList, setLearningList] = useState<PraiseLearningItem[]>(() => cachedInitial?.learningList || []);
   const [deletedIds, setDeletedIds] = useState<string[]>(() => cachedInitial?.deletedIds || []);
   const [pendingCloudSync, setPendingCloudSync] = useState<boolean>(() => Boolean(cachedInitial?.pendingCloudSync));
@@ -158,6 +162,7 @@ const App: React.FC = () => {
         : cachedInitial.churchName,
     customSongs: cachedInitial?.customSongs || [],
     customWorkers: cachedInitial?.customWorkers || DEFAULT_WORKERS_LIST,
+    workerRoles: cachedInitial?.workerRoles || {},
     draft,
     learningList: cachedInitial?.learningList || [],
     praiseCollection:
@@ -226,6 +231,7 @@ const App: React.FC = () => {
           if (mergeResult.merged.churchName) setChurchName(mergeResult.merged.churchName);
           setCustomSongs(mergeResult.merged.customSongs || []);
           setCustomWorkers(mergeResult.merged.customWorkers || DEFAULT_WORKERS_LIST);
+          setWorkerRoles(mergeResult.merged.workerRoles || {});
           setLearningList(mergeResult.merged.learningList || []);
           setPraiseCollection(mergeResult.merged.praiseCollection || []);
           if (mergeResult.merged.praiseCollection2027) {
@@ -260,6 +266,7 @@ const App: React.FC = () => {
           churchName: mergeResult.merged.churchName,
           customSongs: mergeResult.merged.customSongs,
           customWorkers: mergeResult.merged.customWorkers,
+          workerRoles: mergeResult.merged.workerRoles || {},
           learningList: mergeResult.merged.learningList,
           praiseCollection: mergeResult.merged.praiseCollection,
           praiseCollection2027: mergeResult.merged.praiseCollection2027 || buildInitial2027List(),
@@ -508,6 +515,7 @@ const App: React.FC = () => {
                 : data.churchName;
             const loadedCustomSongs = data.customSongs ?? latestDataRef.current.customSongs;
             const loadedWorkers = data.customWorkers ?? latestDataRef.current.customWorkers;
+            const loadedWorkerRoles = data.workerRoles ?? latestDataRef.current.workerRoles ?? {};
             const loadedLearning = data.learningList ?? latestDataRef.current.learningList;
             const rawLoadedCollection =
               data.praiseCollection && data.praiseCollection.length > 0
@@ -537,6 +545,7 @@ const App: React.FC = () => {
               churchName: normalizedChurch,
               customSongs: loadedCustomSongs,
               customWorkers: loadedWorkers,
+              workerRoles: loadedWorkerRoles,
               draft: normalizedDraft,
               learningList: loadedLearning,
               praiseCollection: loadedCollection,
@@ -554,6 +563,7 @@ const App: React.FC = () => {
             setChurchName(normalizedChurch);
             if (loadedCustomSongs) setCustomSongs(loadedCustomSongs);
             if (loadedWorkers) setCustomWorkers(loadedWorkers);
+            setWorkerRoles(loadedWorkerRoles);
             if (loadedLearning) setLearningList(loadedLearning);
             if (loadedCollection) setPraiseCollection(loadedCollection);
             if (loadedCollection2027) setPraiseCollection2027(loadedCollection2027);
@@ -641,6 +651,9 @@ const App: React.FC = () => {
       if (JSON.stringify(prevSnapshot.customWorkers || []) !== JSON.stringify(customWorkers)) {
         nextMetaUpdatedAt.customWorkers = nowMs;
       }
+      if (JSON.stringify(prevSnapshot.workerRoles || {}) !== JSON.stringify(workerRoles)) {
+        nextMetaUpdatedAt.workerRoles = nowMs;
+      }
       if (JSON.stringify(prevSnapshot.praiseCollection || []) !== JSON.stringify(praiseCollection)) {
         nextMetaUpdatedAt.praiseCollection = nowMs;
       }
@@ -655,6 +668,7 @@ const App: React.FC = () => {
       churchName,
       customSongs,
       customWorkers,
+      workerRoles,
       learningList,
       praiseCollection,
       praiseCollection2027,
@@ -696,7 +710,7 @@ const App: React.FC = () => {
     } else {
       setSyncStatus('local');
     }
-  }, [history, churchName, customSongs, customWorkers, learningList, praiseCollection, praiseCollection2027, deletedIds, isLoading, syncWithCloud]);
+  }, [history, churchName, customSongs, customWorkers, workerRoles, learningList, praiseCollection, praiseCollection2027, deletedIds, isLoading, syncWithCloud]);
 
   const fullSongList = useMemo(() => {
     if (praiseCollection && praiseCollection.length > 0) {
@@ -860,7 +874,8 @@ const App: React.FC = () => {
     restoredCustomSongs: string[],
     restoredLearningList: PraiseLearningItem[],
     restoredPraiseCollection: string[],
-    restoredPraiseCollection2027?: string[]
+    restoredPraiseCollection2027?: string[],
+    restoredWorkerRoles?: WorkerRolesMap
   ) => {
     const nowIso = new Date().toISOString();
     const normalized = normalizeHistoryRecords(restoredHistory).map((r) => ({
@@ -880,12 +895,16 @@ const App: React.FC = () => {
     const upgradedCollection2027 = restoredPraiseCollection2027 && restoredPraiseCollection2027.length > 0
       ? sanitizeCollection2027(restoredPraiseCollection2027)
       : buildInitial2027List();
+    const nextWorkerRoles = restoredWorkerRoles && typeof restoredWorkerRoles === 'object'
+      ? restoredWorkerRoles
+      : latestDataRef.current.workerRoles || {};
 
     setHistory(normalized);
     setCustomSongs(restoredCustomSongs);
     setLearningList(restoredLearningList || []);
     setPraiseCollection(upgradedCollection);
     setPraiseCollection2027(upgradedCollection2027);
+    setWorkerRoles(nextWorkerRoles);
     setDeletedIds(nextDeletedIds);
 
     const nowMs = Date.now();
@@ -896,10 +915,12 @@ const App: React.FC = () => {
         learningList: restoredLearningList || [],
         praiseCollection: upgradedCollection,
         praiseCollection2027: upgradedCollection2027,
+        workerRoles: nextWorkerRoles,
         deletedIds: nextDeletedIds,
         metaUpdatedAt: {
           ...(latestDataRef.current.metaUpdatedAt || {}),
           customSongs: nowMs,
+          workerRoles: restoredWorkerRoles ? nowMs : (latestDataRef.current.metaUpdatedAt?.workerRoles || 0),
           praiseCollection: nowMs,
           praiseCollection2027: nowMs,
         },
@@ -954,6 +975,7 @@ const App: React.FC = () => {
     { id: 'workers', icon: 'emoji_events', label: 'Ranking Obreiros' },
     { id: 'suggestions', icon: 'assignment_ind', label: 'Sugestão Escala' },
     { id: 'manage-workers', icon: 'person_add', label: 'Gerenciar Obreiros' },
+    { id: 'pastoral-report', icon: 'summarize', label: 'Relatório Pastoral' },
     { id: 'settings', icon: 'settings', label: 'Backup / Nuvem' },
   ] as const;
 
@@ -1195,6 +1217,7 @@ const App: React.FC = () => {
         <div className="px-4 py-10 md:p-16 animate-fadeIn max-w-4xl mx-auto">
           {(activeTab === 'history' ||
             activeTab === 'attendance' ||
+            activeTab === 'pastoral-report' ||
             activeTab === 'unplayed' ||
             activeTab === 'praise-ranking' ||
             activeTab === 'repetition' ||
@@ -1309,10 +1332,20 @@ const App: React.FC = () => {
               }}
             />
           )}
+          {activeTab === 'pastoral-report' && (
+            <PastoralReport
+              history={history}
+              workers={customWorkers}
+              workerRoles={workerRoles}
+              learningList={learningList}
+              churchName={churchName}
+              yearScope={yearScope}
+            />
+          )}
           {activeTab === 'learning' && <PraiseLearningList fullSongList={fullSongList} praiseCollection2027={praiseCollection2027} learningList={learningList} setLearningList={setLearningList} />}
-          {activeTab === 'workers' && <WorkerRanking history={scopedHistory} workers={customWorkers} yearScope={yearScope} />}
-          {activeTab === 'suggestions' && <WorkerStats history={history} workers={customWorkers} yearScope={yearScope} />}
-          {activeTab === 'manage-workers' && <WorkerManager workers={customWorkers} setWorkers={setCustomWorkers} />}
+          {activeTab === 'workers' && <WorkerRanking history={scopedHistory} workers={customWorkers} workerRoles={workerRoles} yearScope={yearScope} />}
+          {activeTab === 'suggestions' && <WorkerStats history={history} workers={customWorkers} workerRoles={workerRoles} yearScope={yearScope} />}
+          {activeTab === 'manage-workers' && <WorkerManager workers={customWorkers} setWorkers={setCustomWorkers} workerRoles={workerRoles} setWorkerRoles={setWorkerRoles} />}
           {activeTab === 'collections' && (
             <CollectionsManager
               praiseCollection={praiseCollection}
@@ -1343,6 +1376,7 @@ const App: React.FC = () => {
               learningList={learningList}
               praiseCollection={praiseCollection}
               praiseCollection2027={praiseCollection2027}
+              workerRoles={workerRoles}
               pendingCloudSync={pendingCloudSync}
               syncStatus={syncStatus}
               onRestore={handleRestoreBackup}

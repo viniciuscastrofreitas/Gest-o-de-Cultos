@@ -1,6 +1,6 @@
 
 import React, { useRef, useState, useEffect } from 'react';
-import { ServiceRecord, PraiseLearningItem } from '../types';
+import { ServiceRecord, PraiseLearningItem, WorkerRolesMap } from '../types';
 import { supabase, testSupabaseConnection } from '../supabase';
 
 interface Props {
@@ -9,6 +9,7 @@ interface Props {
   learningList: PraiseLearningItem[];
   praiseCollection: string[];
   praiseCollection2027?: string[];
+  workerRoles?: WorkerRolesMap;
   pendingCloudSync?: boolean;
   syncStatus?: 'synced' | 'syncing' | 'local' | 'error';
   onRestore: (
@@ -16,7 +17,8 @@ interface Props {
     customSongs: string[],
     learningList: PraiseLearningItem[],
     praiseCollection: string[],
-    praiseCollection2027?: string[]
+    praiseCollection2027?: string[],
+    workerRoles?: WorkerRolesMap
   ) => void;
   onForceSync: () => Promise<boolean> | void;
   onGuaranteeLocalSave: () => Promise<boolean> | boolean;
@@ -28,6 +30,7 @@ const BackupRestore: React.FC<Props> = ({
   learningList,
   praiseCollection,
   praiseCollection2027,
+  workerRoles,
   pendingCloudSync = false,
   syncStatus = 'local',
   onRestore,
@@ -89,7 +92,7 @@ const BackupRestore: React.FC<Props> = ({
   }, []);
 
   const handleBackup = () => {
-    const dataStr = JSON.stringify({ history, customSongs, learningList, praiseCollection, praiseCollection2027 }, null, 2);
+    const dataStr = JSON.stringify({ history, customSongs, learningList, praiseCollection, praiseCollection2027, workerRoles }, null, 2);
     const blob = new Blob([dataStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -112,7 +115,8 @@ const BackupRestore: React.FC<Props> = ({
               json.customSongs || [],
               json.learningList || [],
               json.praiseCollection || [],
-              json.praiseCollection2027
+              json.praiseCollection2027,
+              json.workerRoles
             );
           }
         }

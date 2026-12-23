@@ -1,4 +1,4 @@
-import { AppData, PraiseLearningItem, ServiceRecord } from '../types';
+import { AppData, PraiseLearningItem, ServiceRecord, WorkerRolesMap } from '../types';
 import { DEFAULT_WORKERS_LIST } from '../constants';
 import { normalizeServiceDescription, parseLocalDate, toLocalDateString } from './dateUtils';
 import {
@@ -237,6 +237,35 @@ export const mergeAppData = (
     }
   }
 
+  // Merge workerRoles (Pastor / Ungido / Diácono / Obreiro) com carimbo independente
+  const localWorkerRoles: WorkerRolesMap =
+    local.workerRoles && typeof local.workerRoles === 'object' ? local.workerRoles : {};
+  const remoteWorkerRoles: WorkerRolesMap =
+    remote.workerRoles && typeof remote.workerRoles === 'object' ? remote.workerRoles : {};
+  const localRolesTs = localMeta.workerRoles || 0;
+  const remoteRolesTs = remoteMeta.workerRoles || 0;
+  const workerRolesEqual = (a: WorkerRolesMap, b: WorkerRolesMap) => {
+    const keysA = Object.keys(a);
+    const keysB = Object.keys(b);
+    if (keysA.length !== keysB.length) return false;
+    return keysA.every((k) => a[k] === b[k]);
+  };
+  let mergedWorkerRoles: WorkerRolesMap = localWorkerRoles;
+
+  if (localRolesTs > remoteRolesTs) {
+    mergedWorkerRoles = localWorkerRoles;
+    if (!workerRolesEqual(localWorkerRoles, remoteWorkerRoles)) {
+      shouldPushToCloud = true;
+    }
+  } else if (remoteRolesTs > localRolesTs) {
+    mergedWorkerRoles = remoteWorkerRoles;
+  } else {
+    mergedWorkerRoles = { ...remoteWorkerRoles, ...localWorkerRoles };
+    if (!workerRolesEqual(mergedWorkerRoles, remoteWorkerRoles)) {
+      shouldPushToCloud = true;
+    }
+  }
+
   // Merge praiseCollection (Coletânea 2018 + CIAS + Avulsos) garantindo separação limpa sem formato "N18 / N27"
   const localCollection = local.praiseCollection || [];
   const remoteCollection = Array.isArray(remote.praiseCollection) ? remote.praiseCollection : [];
@@ -316,6 +345,7 @@ export const mergeAppData = (
     churchName: Math.max(localChurchTs, remoteChurchTs),
     customSongs: Math.max(localSongsTs, remoteSongsTs),
     customWorkers: Math.max(localWorkersTs, remoteWorkersTs),
+    workerRoles: Math.max(localRolesTs, remoteRolesTs),
     praiseCollection: Math.max(localCollectionTs, remoteCollectionTs),
     praiseCollection2027: Math.max(local2027Ts, remote2027Ts),
   };
@@ -329,6 +359,7 @@ export const mergeAppData = (
     ) ||
     !arraysEqual(mergedCustomSongs, localCustomSongs) ||
     !arraysEqual(mergedWorkers, localWorkers) ||
+    !workerRolesEqual(mergedWorkerRoles, localWorkerRoles) ||
     !arraysEqual(mergedCollection, localCollection) ||
     !arraysEqual(mergedCollection2027, local2027) ||
     mergedChurch !== localChurch ||
@@ -340,6 +371,7 @@ export const mergeAppData = (
       churchName: mergedChurch,
       customSongs: mergedCustomSongs,
       customWorkers: mergedWorkers,
+      workerRoles: mergedWorkerRoles,
       draft: local.draft, // Nunca sobrescrever o rascunho em preenchimento
       learningList: mergedLearningList,
       praiseCollection: mergedCollection,

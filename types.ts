@@ -66,10 +66,14 @@ export interface PraiseLearningItem {
   updatedAt: string;
 }
 
+export type WorkerRole = 'pastor' | 'ungido' | 'diacono' | 'obreiro';
+export type WorkerRolesMap = Record<string, WorkerRole>;
+
 export interface AppMetaUpdatedAt {
   churchName?: number;
   customSongs?: number;
   customWorkers?: number;
+  workerRoles?: number;
   praiseCollection?: number;
   praiseCollection2027?: number;
 }
@@ -79,6 +83,7 @@ export interface AppData {
   churchName?: string;
   customSongs?: string[];
   customWorkers?: string[];
+  workerRoles?: WorkerRolesMap;
   draft?: ServiceDraft;
   learningList?: PraiseLearningItem[];
   praiseCollection?: string[];
