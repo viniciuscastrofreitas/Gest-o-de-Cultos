@@ -248,8 +248,27 @@ const HistoryList: React.FC<Props> = ({
         issues.push("Sem nenhum registro de hinos/louvores.");
       }
 
+      // Check attendance completeness (EBD or regular service)
+      const desc = normalizeServiceDescription(r.date, r.description).toUpperCase();
+      const att = r.attendance;
+      if (desc === 'EBD') {
+        const ebdTotal =
+          (att?.ebdMembersAdult || 0) +
+          (att?.ebdMembersCias || 0) +
+          (att?.ebdVisitorsAdult || 0) +
+          (att?.ebdVisitorsCias || 0);
+        const fallbackTotal = (att?.members || 0) + (att?.visitors || 0);
+        if (!att || (ebdTotal === 0 && fallbackTotal === 0)) {
+          issues.push("Sem registro de frequência do culto.");
+        }
+      } else {
+        const totalAtt = (att?.members || 0) + (att?.visitors || 0);
+        if (!att || totalAtt === 0) {
+          issues.push("Sem registro de frequência do culto.");
+        }
+      }
+
       // Check worker roles expectations automatically
-      const desc = r.description.toUpperCase();
       const isSegment = (descVal: string, targets: string[]) => targets.some(t => descVal.includes(t));
 
       const expectedRoles: string[] = [];
@@ -780,7 +799,7 @@ const HistoryList: React.FC<Props> = ({
                   Inconsistências / Informação Pendente por Culto
                 </h3>
                 <p className="text-[10px] text-slate-400 font-bold mt-1 uppercase tracking-wider">
-                  Registros já efetuados que estão sem preenchimento de hinos ou com obreiros obrigatórios ausentes
+                  Registros já efetuados que estão sem frequência, sem hinos ou com obreiros obrigatórios ausentes
                 </p>
               </div>
 

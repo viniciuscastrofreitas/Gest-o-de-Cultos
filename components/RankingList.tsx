@@ -31,8 +31,8 @@ const RankingList: React.FC<Props> = ({ history = [], yearScope = 'all' }) => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
 
-  // Ranking dentro da edição (Mais cantados vs Menos cantados / Nunca utilizados)
-  const [editionOrderMode, setEditionOrderMode] = useState<'most' | 'least'>('most');
+  // Filtro do Ranking dentro da edição (Todos, Sem Clamor ou apenas Clamor)
+  const [editionCategoryFilter, setEditionCategoryFilter] = useState<'all' | 'no_clamor' | 'clamor'>('all');
   const [editionSearch, setEditionSearch] = useState('');
 
   // Recorrência do Clamor dentro da edição
@@ -69,11 +69,23 @@ const RankingList: React.FC<Props> = ({ history = [], yearScope = 'all' }) => {
     return computeConsolidatedMusicStats(history, period);
   }, [history, period, activeTab]);
 
-  // Lista exibida no Ranking (Mais cantados ou Menos cantados / Nunca utilizados)
+  // Lista exibida no Ranking (Todos, Sem Clamor ou Clamor) ordenada dos mais cantados para os menos cantados
   const displayedEditionRanking = useMemo(() => {
     if (!editionAnalytics) return [];
-    const base =
-      editionOrderMode === 'most' ? editionAnalytics.mostPlayed : editionAnalytics.leastPlayed;
+    const isClamorNum = (num: number) => {
+      if (activeTab === '2018') return num >= 1 && num <= 56;
+      if (activeTab === '2027') return (num >= 1 && num <= 56) || (num >= 823 && num <= 827);
+      if (activeTab === 'cias') return num >= 1 && num <= 13;
+      return false;
+    };
+
+    let base = editionAnalytics.mostPlayed;
+    if (editionCategoryFilter === 'clamor') {
+      base = base.filter((item) => isClamorNum(item.number));
+    } else if (editionCategoryFilter === 'no_clamor') {
+      base = base.filter((item) => !isClamorNum(item.number));
+    }
+
     const q = editionSearch.trim();
     const filtered = q
       ? base.filter(
@@ -82,8 +94,8 @@ const RankingList: React.FC<Props> = ({ history = [], yearScope = 'all' }) => {
             matchesSongSearch(item.category, q)
         )
       : base;
-    return filtered.slice(0, 30);
-  }, [editionAnalytics, editionOrderMode, editionSearch]);
+    return editionCategoryFilter === 'clamor' ? filtered : filtered.slice(0, 30);
+  }, [editionAnalytics, activeTab, editionCategoryFilter, editionSearch]);
 
   // Recorrência do Clamor estritamente da edição selecionada
   const clamorHistory = useMemo(() => {
@@ -312,9 +324,11 @@ const RankingList: React.FC<Props> = ({ history = [], yearScope = 'all' }) => {
                 </div>
                 <div>
                   <h3 className="text-lg font-black text-slate-900 tracking-tight uppercase">
-                    {editionOrderMode === 'most'
-                      ? 'Ranking de Mais Cantados'
-                      : 'Menos Cantados / Nunca Utilizados'}
+                    {editionCategoryFilter === 'clamor'
+                      ? 'Ranking do Clamor'
+                      : editionCategoryFilter === 'no_clamor'
+                      ? 'Ranking de Hinos (Sem Clamor)'
+                      : 'Ranking de Hinos'}
                   </h3>
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-0.5">
                     Exclusivo da{' '}
@@ -338,26 +352,36 @@ const RankingList: React.FC<Props> = ({ history = [], yearScope = 'all' }) => {
             {isRankingExpanded && (
               <div className="mt-6 space-y-5 animate-scaleUp">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex bg-slate-100 p-1 rounded-2xl gap-1 self-start">
+                  <div className="flex flex-wrap bg-slate-100 p-1 rounded-2xl gap-1 self-start">
                     <button
-                      onClick={() => setEditionOrderMode('most')}
+                      onClick={() => setEditionCategoryFilter('all')}
                       className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
-                        editionOrderMode === 'most'
+                        editionCategoryFilter === 'all'
                           ? 'bg-white text-indigo-600 shadow-sm'
-                          : 'text-slate-500'
+                          : 'text-slate-500 hover:text-slate-800'
                       }`}
                     >
-                      Mais Cantados
+                      Todos
                     </button>
                     <button
-                      onClick={() => setEditionOrderMode('least')}
+                      onClick={() => setEditionCategoryFilter('no_clamor')}
                       className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
-                        editionOrderMode === 'least'
-                          ? 'bg-white text-amber-600 shadow-sm'
-                          : 'text-slate-500'
+                        editionCategoryFilter === 'no_clamor'
+                          ? 'bg-white text-emerald-600 shadow-sm'
+                          : 'text-slate-500 hover:text-slate-800'
                       }`}
                     >
-                      Menos Cantados / 0x
+                      Sem Clamor
+                    </button>
+                    <button
+                      onClick={() => setEditionCategoryFilter('clamor')}
+                      className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+                        editionCategoryFilter === 'clamor'
+                          ? 'bg-white text-amber-600 shadow-sm'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      Clamor
                     </button>
                   </div>
 
@@ -389,9 +413,7 @@ const RankingList: React.FC<Props> = ({ history = [], yearScope = 'all' }) => {
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             <div
                               className={`shrink-0 w-9 h-9 flex items-center justify-center rounded-xl font-black text-xs ${
-                                editionOrderMode === 'least' && stat.count === 0
-                                  ? 'bg-amber-100 text-amber-700'
-                                  : index === 0
+                                index === 0
                                   ? 'bg-indigo-600 text-white shadow-md'
                                   : index === 1
                                   ? 'bg-slate-200 text-slate-700'
@@ -446,14 +468,18 @@ const RankingList: React.FC<Props> = ({ history = [], yearScope = 'all' }) => {
                           </div>
                         </div>
 
-                        {editionOrderMode === 'most' && (
-                          <div className="relative w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                            <div
-                              className="h-full bg-indigo-500 rounded-full transition-all duration-700"
-                              style={{ width: `${(stat.count / maxEditionCount) * 100}%` }}
-                            />
-                          </div>
-                        )}
+                        <div className="relative w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-700 ${
+                              editionCategoryFilter === 'clamor'
+                                ? 'bg-amber-500'
+                                : editionCategoryFilter === 'no_clamor'
+                                ? 'bg-emerald-500'
+                                : 'bg-indigo-500'
+                            }`}
+                            style={{ width: `${(stat.count / maxEditionCount) * 100}%` }}
+                          />
+                        </div>
                       </div>
                     ))}
                   </div>
