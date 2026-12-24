@@ -942,7 +942,7 @@ export const generatePastoralPdf = (
     drawSectionHeader(
       nextSec(),
       'Equipe e Escala',
-      'Atuação separada por cargo (Alpendre = Portão). Quarta: só Portão. Segunda: sem Palavra. Domingo à noite (Palavra): normalmente com o Pastor.'
+      'Atuação separada por cargo (Alpendre = Portão). Quarta: só Portão. Segunda: sem Palavra. Dom. à noite e EBD (Palavra): Pastor/satélite.'
     );
 
     const wk = data.workers;

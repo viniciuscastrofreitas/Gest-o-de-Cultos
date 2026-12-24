@@ -1313,10 +1313,10 @@ export const buildPastoralReportData = (
     forRole?: WorkerRole
   ): string[] => {
     const base = regularPeriodDayKeys.filter((k) => isServiceTypeEligibleForRole(k, rKey));
-    // Domingo à noite (Palavra) é normalmente com o Pastor — não sugerir para Ungidos/Diáconos/Obreiros
+    // Domingo à noite e EBD (Palavra) são normalmente com o Pastor ou satélite — não sugerir para Ungidos/Diáconos/Obreiros
     if (rKey === 'word' && forRole && forRole !== 'pastor') {
-      const withoutSundayNight = base.filter((k) => k !== 'domingoNoite');
-      return withoutSundayNight.length > 0 ? withoutSundayNight : base;
+      const restrictedWordDays = base.filter((k) => k !== 'domingoNoite' && k !== 'ebd');
+      return restrictedWordDays.length > 0 ? restrictedWordDays : base;
     }
     return base;
   };

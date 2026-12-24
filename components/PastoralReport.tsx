@@ -1460,7 +1460,7 @@ const PastoralReport: React.FC<Props> = ({
                           Mapa Visual por Dia e Função
                         </h5>
                         <p className="text-[11px] font-medium text-slate-500">
-                          *Qua: só Portão · **Seg: Portão e Louvor · Dom (Palavra): normalmente com o Pastor · Alpendre = Portão
+                          *Qua: só Portão · **Seg: Portão e Louvor · Dom e EBD (Palavra): Pastor/satélite · Alpendre = Portão
                         </p>
                       </div>
                       <div className="flex items-center gap-3 text-[10px] font-bold text-slate-600">
