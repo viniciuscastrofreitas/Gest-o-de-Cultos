@@ -1401,7 +1401,15 @@ export const buildPastoralReportData = (
           if (acc.gate > 0) extras.push(`${acc.gate} no Portão`);
           topSummary = `Palavra (${acc.word}x)${dayText}${extras.length > 0 ? ` — também atuou ${extras.join(' e ')}` : ''}.`;
         } else if (acc.praise > 0) {
-          topSummary = `Louvor (${acc.praise}x)${dayText}, sem registro lançado na Palavra.`;
+          const mainPraiseDay = getEligibleDaysForRole('praise', 'pastor')
+            .map((k) => ({ key: k, count: acc.byDayMap.get(k)?.praise || 0 }))
+            .filter((e) => e.count > 0)
+            .sort((a, b) => b.count - a.count)[0];
+          const praiseDayText =
+            mainPraiseDay && DAY_PHRASE[mainPraiseDay.key]
+              ? `, principalmente ${DAY_PHRASE[mainPraiseDay.key].onDay}`
+              : '';
+          topSummary = `Louvor (${acc.praise}x)${praiseDayText}, sem registro lançado na Palavra.`;
         } else {
           topSummary = `${total} participação(ões) pontual(is) no período.`;
         }
@@ -1446,7 +1454,8 @@ export const buildPastoralReportData = (
       const othersBalanced =
         middleRole.count > 0 && Math.abs(middleRole.count - weakestRole.count) <= 1;
 
-      const strongestDay = regularPeriodDayKeys
+      // Dia mais forte geral (para o caso equilibrado entre as 3 funções)
+      const strongestDayOverall = regularPeriodDayKeys
         .map((k) => ({
           key: k,
           workerCount: acc.serviceTypeKeys.get(k) || 0,
@@ -1454,9 +1463,35 @@ export const buildPastoralReportData = (
         }))
         .sort((a, b) => b.workerCount - a.workerCount || b.churchCount - a.churchCount)[0];
 
+      // Dia mais forte ESPECIFICAMENTE na função principal (nunca cruza ex: Louvor + Quarta-feira do Portão)
+      const strongestDayForRole = regularPeriodDayKeys
+        .map((k) => ({
+          key: k,
+          workerCount: acc.byDayMap.get(k)?.[strongestRole.key] || 0,
+          churchCount: typeMap.get(k)?.count || 0,
+        }))
+        .sort((a, b) => b.workerCount - a.workerCount || b.churchCount - a.churchCount)[0];
+
       // Menor dia APENAS entre os dias elegíveis (sem Quarta p/ Louvor/Palavra, sem Segunda p/ Palavra, e sem Domingo à noite p/ Palavra de não-pastores!)
       const recEligibleDays = getEligibleDaysForRole(recommendedRole.key, acc.role);
-      const weakestDayForRec = (recEligibleDays.length > 0 ? recEligibleDays : regularPeriodDayKeys)
+      const recDayPool = (recEligibleDays.length > 0 ? recEligibleDays : regularPeriodDayKeys).map(
+        (k) => ({
+          key: k,
+          roleCount: acc.byDayMap.get(k)?.[recommendedRole.key] || 0,
+          workerCount: acc.serviceTypeKeys.get(k) || 0,
+          churchCount: typeMap.get(k)?.count || 0,
+        })
+      );
+
+      const weakestDayForRec = [...recDayPool].sort(
+        (a, b) =>
+          a.roleCount - b.roleCount ||
+          a.workerCount - b.workerCount ||
+          b.churchCount - a.churchCount
+      )[0];
+      const maxRecRoleCount = recDayPool.reduce((m, d) => Math.max(m, d.roleCount), 0);
+
+      const weakestOverallDay = regularPeriodDayKeys
         .map((k) => ({
           key: k,
           workerCount: acc.serviceTypeKeys.get(k) || 0,
@@ -1464,22 +1499,19 @@ export const buildPastoralReportData = (
         }))
         .sort((a, b) => a.workerCount - b.workerCount || b.churchCount - a.churchCount)[0];
 
-      const hasDistinctWeakDay = Boolean(
-        weakestDayForRec &&
-          strongestDay &&
-          weakestDayForRec.key !== strongestDay.key &&
-          weakestDayForRec.workerCount < strongestDay.workerCount
-      );
-
-      const strongDayPhrase =
-        strongestDay && strongestDay.workerCount > 0 && DAY_PHRASE[strongestDay.key]
-          ? `, principalmente ${DAY_PHRASE[strongestDay.key].onDay}`
+      const strongDayOverallPhrase =
+        strongestDayOverall && strongestDayOverall.workerCount > 0 && DAY_PHRASE[strongestDayOverall.key]
+          ? `, principalmente ${DAY_PHRASE[strongestDayOverall.key].onDay}`
+          : '';
+      const strongDayForRolePhrase =
+        strongestDayForRole && strongestDayForRole.workerCount > 0 && DAY_PHRASE[strongestDayForRole.key]
+          ? `, principalmente ${DAY_PHRASE[strongestDayForRole.key].onDay}`
           : '';
 
       if (isAllBalanced && weakestRole.count > 0) {
-        topSummary = `Equilibrado entre Portão, Louvor e Palavra${strongDayPhrase}`;
+        topSummary = `Equilibrado entre Portão, Louvor e Palavra${strongDayOverallPhrase}`;
       } else {
-        topSummary = `${ROLE_PHRASE[strongestRole.key].short}${strongDayPhrase}${
+        topSummary = `${ROLE_PHRASE[strongestRole.key].short}${strongDayForRolePhrase}${
           othersBalanced && middleRole.count > 0 && weakestRole.count > 0
             ? ' (equilibrado nas demais)'
             : ''
@@ -1497,19 +1529,33 @@ export const buildPastoralReportData = (
           ? `${ROLE_PHRASE[recommendedRole.key].short} (sem participação)`
           : ROLE_PHRASE[recommendedRole.key].short;
 
-      if (showWeakRole && hasDistinctWeakDay && weakestDayForRec && DAY_PHRASE[weakestDayForRec.key]) {
+      const hasDistinctWeakDayForRec = Boolean(
+        weakestDayForRec &&
+          DAY_PHRASE[weakestDayForRec.key] &&
+          (maxRecRoleCount > weakestDayForRec.roleCount ||
+            (strongestDayOverall && weakestDayForRec.workerCount < strongestDayOverall.workerCount))
+      );
+
+      const hasDistinctWeakOverallDay = Boolean(
+        weakestOverallDay &&
+          strongestDayOverall &&
+          weakestOverallDay.key !== strongestDayOverall.key &&
+          weakestOverallDay.workerCount < strongestDayOverall.workerCount
+      );
+
+      if (showWeakRole && hasDistinctWeakDayForRec && weakestDayForRec && DAY_PHRASE[weakestDayForRec.key]) {
         lowSummary = `${weakRoleText} • ${DAY_PHRASE[weakestDayForRec.key].bare}${
-          weakestDayForRec.workerCount === 0 ? ' (sem registro)' : ''
+          weakestDayForRec.roleCount === 0 ? ' (sem registro)' : ''
         }`;
         adviceSummary = `Escalar mais ${subjectLabel} ${ROLE_PHRASE[recommendedRole.key].inRole}, principalmente ${DAY_PHRASE[weakestDayForRec.key].inService}, para distribuir melhor a escala.`;
       } else if (showWeakRole) {
         lowSummary = `${weakRoleText}`;
         adviceSummary = `Dar mais oportunidades para ${subjectLabel} ${ROLE_PHRASE[recommendedRole.key].inRole} para equilibrar as funções.`;
-      } else if (hasDistinctWeakDay && weakestDayForRec && DAY_PHRASE[weakestDayForRec.key]) {
-        lowSummary = `${DAY_PHRASE[weakestDayForRec.key].bare}${
-          weakestDayForRec.workerCount === 0 ? ' (sem registro)' : ''
+      } else if (hasDistinctWeakOverallDay && weakestOverallDay && DAY_PHRASE[weakestOverallDay.key]) {
+        lowSummary = `${DAY_PHRASE[weakestOverallDay.key].bare}${
+          weakestOverallDay.workerCount === 0 ? ' (sem registro)' : ''
         }`;
-        adviceSummary = `Incluir ${subjectLabel} também ${DAY_PHRASE[weakestDayForRec.key].inService} para equilibrar sua presença na semana.`;
+        adviceSummary = `Incluir ${subjectLabel} também ${DAY_PHRASE[weakestOverallDay.key].inService} para equilibrar sua presença na semana.`;
       } else {
         lowSummary = 'Boa distribuição entre funções e dias.';
         adviceSummary = 'Manter o ritmo atual, respeitando apenas o descanso natural do rodízio.';
