@@ -315,10 +315,17 @@ const HistoryList: React.FC<Props> = ({
     if (r.roles.gate) text += `> Portão: ${r.roles.gate}\n`;
     if (r.roles.praise) text += `> Louvor: ${r.roles.praise}\n`;
     if (r.roles.word) text += `> Palavra: ${r.roles.word}\n`;
+    if (r.roles.propheticMeeting) text += `> Culto Profético: ${r.roles.propheticMeeting}\n`;
     if (r.roles.word === 'TRANSMISSÃO') {
       text += `Satélite: Transmissão\n`;
     } else if (r.roles.scripture) {
       text += `Texto: ${r.roles.scripture}\n`;
+    }
+    if (r.spiritualGifts?.hasGifts === true) {
+      const qty = Math.max(1, r.spiritualGifts.count || 1);
+      text += `> Dons Espirituais: Sim (${qty})\n`;
+    } else if (r.spiritualGifts?.hasGifts === false) {
+      text += `> Dons Espirituais: Não\n`;
     }
 
     if (r.attendance) {
@@ -646,12 +653,33 @@ const HistoryList: React.FC<Props> = ({
                             </div>
                           )}
 
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                          <div className={`grid grid-cols-2 ${record.roles.propheticMeeting ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-4`}>
                             <InfoTag label="Portão" value={record.roles.gate} icon="door_front" roleId="gate" />
                             <InfoTag label="Louvor" value={record.roles.praise} icon="music_note" roleId="praise" />
                             <InfoTag label="Palavra" value={record.roles.word} icon="record_voice_over" roleId="word" />
+                            <InfoTag label="Culto Profético" value={record.roles.propheticMeeting} icon="forum" roleId="propheticMeeting" />
                             <InfoTag label="Texto" value={record.roles.word === 'TRANSMISSÃO' ? 'SATÉLITE' : record.roles.scripture} icon="auto_stories" roleId="scripture" />
                           </div>
+
+                          {record.spiritualGifts?.hasGifts !== undefined && (
+                            <div
+                              className={`inline-flex self-start items-center gap-2 px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase tracking-wider ${
+                                record.spiritualGifts.hasGifts
+                                  ? 'bg-violet-50 border-violet-200 text-violet-700'
+                                  : 'bg-slate-50 border-slate-200 text-slate-500'
+                              }`}
+                            >
+                              <span className="material-icons text-xs">
+                                {record.spiritualGifts.hasGifts ? 'auto_awesome' : 'block'}
+                              </span>
+                              <span>
+                                Dons Espirituais:{' '}
+                                {record.spiritualGifts.hasGifts
+                                  ? `Sim (${Math.max(1, record.spiritualGifts.count || 1)})`
+                                  : 'Não'}
+                              </span>
+                            </div>
+                          )}
 
                           {att && (
                              <div className="bg-slate-50/50 rounded-2xl p-4 border border-slate-100/50">

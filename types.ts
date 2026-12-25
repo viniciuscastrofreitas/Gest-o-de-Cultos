@@ -1,9 +1,15 @@
 
 export interface ServiceRoles {
-  gate: string;      // Portão
-  praise: string;    // Louvor
-  word: string;      // Palavra (Obreiro selecionado)
-  scripture: string; // Texto Bíblico (Livro e versículo digitados)
+  gate: string;             // Portão
+  praise: string;           // Louvor
+  word: string;             // Palavra (Obreiro selecionado)
+  scripture: string;        // Texto Bíblico (Livro e versículo digitados)
+  propheticMeeting?: string; // Reunião de Culto Profético (exceto EBD)
+}
+
+export interface ServiceSpiritualGifts {
+  hasGifts?: boolean;
+  count?: number;
 }
 
 export interface ServiceAttendance {
@@ -38,6 +44,7 @@ export interface ServiceRecord {
   songEntries?: ServiceSongEntry[];
   roles: ServiceRoles;
   attendance?: ServiceAttendance;
+  spiritualGifts?: ServiceSpiritualGifts;
   updatedAt?: string;
 }
 
@@ -49,6 +56,7 @@ export interface ServiceDraft {
   songEntries?: ServiceSongEntry[];
   roles: ServiceRoles;
   attendance?: ServiceAttendance;
+  spiritualGifts?: ServiceSpiritualGifts;
 }
 
 export interface SongStats {

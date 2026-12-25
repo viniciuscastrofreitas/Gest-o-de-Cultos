@@ -49,10 +49,16 @@ export const ReportModal: React.FC<Props> = ({
       if (r.roles.gate) text += `🚪 *Portão:* ${r.roles.gate}\n`;
       if (r.roles.praise) text += `🎵 *Louvor:* ${r.roles.praise}\n`;
       if (r.roles.word) text += `📖 *Palavra:* ${r.roles.word}\n`;
+      if (r.roles.propheticMeeting) text += `🗣️ *Culto Profético:* ${r.roles.propheticMeeting}\n`;
       if (r.roles.word === 'TRANSMISSÃO') {
         text += `📡 *Satélite:* Transmissão Oficial\n`;
       } else if (r.roles.scripture) {
         text += `📜 *Texto Bíblico:* ${r.roles.scripture}\n`;
+      }
+      if (r.spiritualGifts?.hasGifts === true) {
+        text += `✨ *Dons Espirituais:* Sim (${Math.max(1, r.spiritualGifts.count || 1)})\n`;
+      } else if (r.spiritualGifts?.hasGifts === false) {
+        text += `✨ *Dons Espirituais:* Não\n`;
       }
 
       if (r.attendance) {
@@ -199,31 +205,52 @@ export const ReportModal: React.FC<Props> = ({
     ctx.font = 'bold 24px Outfit, sans-serif';
     ctx.fillText(attDetails, width - 120, 380);
 
+    const hasExtraCardInfo = Boolean(
+      currentRecord.roles.propheticMeeting || currentRecord.spiritualGifts?.hasGifts !== undefined
+    );
+    const rolesBoxH = hasExtraCardInfo ? 220 : 190;
+
     // Roles Box
     ctx.textAlign = 'left';
     ctx.fillStyle = '#1e293b';
     ctx.beginPath();
-    ctx.roundRect(80, 450, width - 160, 190, 24);
+    ctx.roundRect(80, 440, width - 160, rolesBoxH, 24);
     ctx.fill();
 
     ctx.fillStyle = '#f59e0b';
     ctx.font = 'bold 24px Outfit, sans-serif';
-    ctx.fillText('ESCALA DE OBREIROS', 120, 495);
+    ctx.fillText('ESCALA DE OBREIROS', 120, 482);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 26px Outfit, sans-serif';
+    ctx.font = 'bold 25px Outfit, sans-serif';
     const gateText = `Portão: ${currentRecord.roles.gate || 'Não registrado'}`;
     const praiseText = `Louvor: ${currentRecord.roles.praise || 'Não registrado'}`;
     const wordText = `Palavra: ${currentRecord.roles.word || 'Não registrado'}`;
 
-    ctx.fillText(gateText, 120, 545);
-    ctx.fillText(praiseText, 120, 595);
-    ctx.fillText(wordText, 560, 545);
+    ctx.fillText(gateText, 120, 528);
+    ctx.fillText(praiseText, 120, 572);
+    ctx.fillText(wordText, 560, 528);
 
     if (currentRecord.roles.scripture) {
       ctx.fillStyle = '#a5b4fc';
       ctx.font = '22px Outfit, sans-serif';
-      ctx.fillText(`Texto: ${currentRecord.roles.scripture}`, 560, 595);
+      ctx.fillText(`Texto: ${currentRecord.roles.scripture}`, 560, 572);
+    }
+
+    if (hasExtraCardInfo) {
+      if (currentRecord.roles.propheticMeeting) {
+        ctx.fillStyle = '#67e8f9';
+        ctx.font = 'bold 22px Outfit, sans-serif';
+        ctx.fillText(`Profético: ${currentRecord.roles.propheticMeeting}`, 120, 622);
+      }
+      if (currentRecord.spiritualGifts?.hasGifts !== undefined) {
+        ctx.fillStyle = currentRecord.spiritualGifts.hasGifts ? '#c4b5fd' : '#94a3b8';
+        ctx.font = 'bold 22px Outfit, sans-serif';
+        const giftsLabel = currentRecord.spiritualGifts.hasGifts
+          ? `Dons: Sim (${Math.max(1, currentRecord.spiritualGifts.count || 1)})`
+          : 'Dons: Não';
+        ctx.fillText(giftsLabel, 560, 622);
+      }
     }
 
     // Songs Box
@@ -523,7 +550,7 @@ export const ReportModal: React.FC<Props> = ({
                         <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">
                           Escala de Obreiros
                         </h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                        <div className={`grid grid-cols-1 ${r.roles.propheticMeeting ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 text-xs`}>
                           <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
                             <span className="text-[8px] font-black uppercase text-slate-400 block">Portão / Recepção</span>
                             <span className="font-black text-slate-900">{r.roles.gate || 'Não registrado'}</span>
@@ -539,7 +566,27 @@ export const ReportModal: React.FC<Props> = ({
                               {r.roles.scripture ? ` (${r.roles.scripture})` : ''}
                             </span>
                           </div>
+                          {r.roles.propheticMeeting && (
+                            <div className="p-3.5 bg-cyan-50 border border-cyan-200 rounded-xl">
+                              <span className="text-[8px] font-black uppercase text-cyan-700 block">Culto Profético</span>
+                              <span className="font-black text-slate-900">{r.roles.propheticMeeting}</span>
+                            </div>
+                          )}
                         </div>
+                        {r.spiritualGifts?.hasGifts !== undefined && (
+                          <div className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
+                            r.spiritualGifts.hasGifts
+                              ? 'bg-violet-50 border-violet-200 text-violet-900'
+                              : 'bg-slate-50 border-slate-200 text-slate-600'
+                          }`}>
+                            <span className="font-black uppercase text-[9px] tracking-wider">Dons Espirituais no Culto</span>
+                            <span className="font-black">
+                              {r.spiritualGifts.hasGifts
+                                ? `Sim (${Math.max(1, r.spiritualGifts.count || 1)})`
+                                : 'Não'}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Songs list */}

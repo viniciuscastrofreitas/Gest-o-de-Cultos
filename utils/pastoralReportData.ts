@@ -26,10 +26,33 @@ export interface PastoralReportOptions {
   preparedBy?: string;
   recipient?: string;
   notes?: string;
+  // Blocos gerais
+  includeExecutiveSummary?: boolean;
+  includeHighlights?: boolean;
+  includeActionPlan?: boolean;
+  includeNotesAndSignatures?: boolean;
+  // Presença e Dons
   includeAttendance: boolean;
+  includeAttendanceMonthly?: boolean;
+  includeVisitorsBreakdown?: boolean;
+  includeEbdBreakdown?: boolean;
+  includeTopServices?: boolean;
+  includeSpiritualGifts?: boolean;
+  includeSpiritualGiftsMonthly?: boolean;
+  // Louvores
   includePraises: boolean;
+  includePraiseCoverage?: boolean;
+  includePraiseRepetition?: boolean;
+  includePraiseTopSongs?: boolean;
+  includePraiseExtras?: boolean;
+  // Equipe
   includeWorkers: boolean;
+  includePropheticInWorkers?: boolean;
+  includeWordOrigin?: boolean;
+  includeWorkerRankings?: boolean;
+  includeWorkerDayMap?: boolean;
   includeWorkerProfiles: boolean;
+  // Extras e anexos
   includeScriptures: boolean;
   includeIntegrity: boolean;
   includeServiceList: boolean;
@@ -140,6 +163,7 @@ export interface DayRoleBreakdown {
   gate: number;
   praise: number;
   word: number;
+  propheticMeeting: number;
   total: number;
 }
 
@@ -150,6 +174,7 @@ export interface WorkerReportRow {
   gate: number;
   praise: number;
   word: number;
+  propheticMeeting: number;
   total: number;
   distinctServicesCount: number;
   percentOfTeamActs: number;
@@ -164,6 +189,39 @@ export interface WorkerReportRow {
   lowSummary: string;
   adviceSummary: string;
   summaryText: string;
+}
+
+export interface SpiritualGiftsTypeStat {
+  key: string;
+  label: string;
+  informedCount: number;
+  withGiftsCount: number;
+  percentWithGifts: number;
+  totalGiftsCount: number;
+  avgGiftsWhenPresent: number;
+}
+
+export interface SpiritualGiftsMonthlyPoint {
+  monthKey: string;
+  shortLabel: string;
+  fullLabel: string;
+  informedCount: number;
+  withGiftsCount: number;
+  percentWithGifts: number;
+  totalGiftsCount: number;
+  avgAttendance: number | null;
+}
+
+export interface SpiritualGiftsSummary {
+  informedCount: number;
+  withGiftsCount: number;
+  withoutGiftsCount: number;
+  percentWithGifts: number;
+  totalGiftsCount: number;
+  avgGiftsWhenPresent: number;
+  avgGiftsPerInformedService: number;
+  byType: SpiritualGiftsTypeStat[];
+  byMonth: SpiritualGiftsMonthlyPoint[];
 }
 
 export interface WordOriginBreakdown {
@@ -200,6 +258,8 @@ export interface ChronologicalServiceRow {
   gate: string;
   praise: string;
   word: string;
+  propheticMeeting: string;
+  spiritualGiftsLabel: string;
   scripture: string;
 }
 
@@ -266,6 +326,7 @@ export interface PastoralReportData {
     totalGateActs: number;
     totalPraiseActs: number;
     totalWordActs: number;
+    totalPropheticActs: number;
     activeTeamCount: number;
     totalTeamRegistered: number;
     avgActsPerActiveMember: number;
@@ -275,8 +336,10 @@ export interface PastoralReportData {
       gate: WorkerRoleRankItem[];
       praise: WorkerRoleRankItem[];
       word: WorkerRoleRankItem[];
+      propheticMeeting: WorkerRoleRankItem[];
     };
   };
+  spiritualGifts: SpiritualGiftsSummary;
   integrity: {
     withAttendanceCount: number;
     withAttendancePercent: number;
@@ -285,6 +348,8 @@ export interface PastoralReportData {
     praiseWorkerEligibleCount: number;
     withWordCount: number;
     wordEligibleCount: number;
+    withPropheticCount: number;
+    propheticEligibleCount: number;
     withSongsCount: number;
     withScriptureCount: number;
     scriptureEligibleCount: number;
@@ -449,10 +514,11 @@ const DAY_PHRASE: Record<string, { onDay: string; inService: string; bare: strin
   },
 };
 
-const ROLE_PHRASE: Record<'gate' | 'praise' | 'word', { inRole: string; short: string }> = {
+const ROLE_PHRASE: Record<'gate' | 'praise' | 'word' | 'propheticMeeting', { inRole: string; short: string }> = {
   gate: { inRole: 'no Portão', short: 'Portão' },
   praise: { inRole: 'no Louvor', short: 'Louvor' },
   word: { inRole: 'na Palavra', short: 'Palavra' },
+  propheticMeeting: { inRole: 'no Culto Profético', short: 'Profético' },
 };
 
 const extractBiblicalBook = (scripture: string): string | null => {
@@ -711,6 +777,15 @@ export const buildPastoralReportData = (
           .join(', ')
       : '';
 
+    const propheticClean =
+      typeKey !== 'ebd' && r.roles?.propheticMeeting ? r.roles.propheticMeeting.trim() : '';
+    const spiritualGiftsLabel =
+      r.spiritualGifts?.hasGifts === true
+        ? `Sim (${r.spiritualGifts.count || 0})`
+        : r.spiritualGifts?.hasGifts === false
+        ? 'Não'
+        : '';
+
     chronologicalServices.push({
       date: r.date,
       formattedDate: formatBrDate(r.date),
@@ -723,6 +798,8 @@ export const buildPastoralReportData = (
       gate: cleanGateDisplay,
       praise: r.roles?.praise || '',
       word: r.roles?.word || '',
+      propheticMeeting: propheticClean,
+      spiritualGiftsLabel,
       scripture: options.includeScriptures ? r.roles?.scripture || '' : '',
     });
   }
@@ -1128,19 +1205,20 @@ export const buildPastoralReportData = (
     gate: number;
     praise: number;
     word: number;
+    propheticMeeting: number;
     lastDateInFullHistory: string | null;
     serviceIds: Set<string>;
     serviceTypes: Map<string, number>;
     serviceTypeKeys: Map<string, number>;
     wordDayKeys: Map<string, number>;
-    byDayMap: Map<string, { gate: number; praise: number; word: number }>;
+    byDayMap: Map<string, { gate: number; praise: number; word: number; propheticMeeting: number }>;
     scriptureBooks: Map<string, number>;
     scriptureCount: number;
   }
 
   const createEmptyDayMap = () => {
-    const m = new Map<string, { gate: number; praise: number; word: number }>();
-    REGULAR_DAYS_ORDER.forEach((d) => m.set(d.key, { gate: 0, praise: 0, word: 0 }));
+    const m = new Map<string, { gate: number; praise: number; word: number; propheticMeeting: number }>();
+    REGULAR_DAYS_ORDER.forEach((d) => m.set(d.key, { gate: 0, praise: 0, word: 0, propheticMeeting: 0 }));
     return m;
   };
 
@@ -1155,6 +1233,7 @@ export const buildPastoralReportData = (
       gate: 0,
       praise: 0,
       word: 0,
+      propheticMeeting: 0,
       lastDateInFullHistory: null,
       serviceIds: new Set<string>(),
       serviceTypes: new Map<string, number>(),
@@ -1181,9 +1260,16 @@ export const buildPastoralReportData = (
     }
     if (r.roles?.praise) recordLastDate(r.roles.praise.trim(), r.date);
     if (r.roles?.word) recordLastDate(r.roles.word.trim(), r.date);
+    if (r.roles?.propheticMeeting && r.description !== 'EBD') {
+      recordLastDate(r.roles.propheticMeeting.trim(), r.date);
+    }
   }
 
-  const trackActMeta = (acc: WorkerAcc, r: ServiceRecord, roleType: 'gate' | 'praise' | 'word') => {
+  const trackActMeta = (
+    acc: WorkerAcc,
+    r: ServiceRecord,
+    roleType: 'gate' | 'praise' | 'word' | 'propheticMeeting'
+  ) => {
     const sid = r.id || `${r.date}_${r.description}`;
     acc.serviceIds.add(sid);
 
@@ -1219,9 +1305,64 @@ export const buildPastoralReportData = (
     unfilled: 0,
   };
 
+  // Dons Espirituais (todos os cultos que informaram Sim ou Não)
+  let sgInformedCount = 0;
+  let sgWithGiftsCount = 0;
+  let sgTotalGiftsCount = 0;
+  const sgByTypeMap = new Map<
+    string,
+    { label: string; informedCount: number; withGiftsCount: number; totalGiftsCount: number }
+  >();
+  const sgByMonthMap = new Map<
+    string,
+    { monthKey: string; shortLabel: string; fullLabel: string; informedCount: number; withGiftsCount: number; totalGiftsCount: number }
+  >();
+
   for (const r of periodRecords) {
     const typeKey = getServiceTypeKey(r.date, r.description);
     const wordEligible = isServiceTypeEligibleForRole(typeKey, 'word');
+    const propheticEligible = isServiceTypeEligibleForRole(typeKey, 'propheticMeeting');
+
+    // Dons Espirituais
+    if (r.spiritualGifts?.hasGifts !== undefined) {
+      sgInformedCount++;
+      const tLabel = SERVICE_TYPE_LABELS[typeKey] || 'Outros Cultos';
+      const sgEntry = sgByTypeMap.get(typeKey) || {
+        label: tLabel,
+        informedCount: 0,
+        withGiftsCount: 0,
+        totalGiftsCount: 0,
+      };
+      sgEntry.informedCount++;
+
+      const dSg = parseLocalDate(r.date);
+      const sgMonthKey = dSg
+        ? `${dSg.getFullYear()}-${String(dSg.getMonth() + 1).padStart(2, '0')}`
+        : r.date.slice(0, 7);
+      const sgMonthIdx = dSg ? dSg.getMonth() : Math.max(0, Math.min(11, (parseInt(sgMonthKey.slice(5, 7), 10) || 1) - 1));
+      const sgYearNum = dSg ? dSg.getFullYear() : parseInt(sgMonthKey.slice(0, 4), 10) || 0;
+      const sgMonthEntry = sgByMonthMap.get(sgMonthKey) || {
+        monthKey: sgMonthKey,
+        shortLabel: `${MONTH_SHORT[sgMonthIdx]}/${String(sgYearNum).slice(2)}`,
+        fullLabel: `${MONTH_FULL[sgMonthIdx]} de ${sgYearNum}`,
+        informedCount: 0,
+        withGiftsCount: 0,
+        totalGiftsCount: 0,
+      };
+      sgMonthEntry.informedCount++;
+
+      if (r.spiritualGifts.hasGifts === true) {
+        const gCount = Math.max(0, Number(r.spiritualGifts.count) || 0);
+        sgWithGiftsCount++;
+        sgTotalGiftsCount += gCount;
+        sgEntry.withGiftsCount++;
+        sgEntry.totalGiftsCount += gCount;
+        sgMonthEntry.withGiftsCount++;
+        sgMonthEntry.totalGiftsCount += gCount;
+      }
+      sgByTypeMap.set(typeKey, sgEntry);
+      sgByMonthMap.set(sgMonthKey, sgMonthEntry);
+    }
 
     // Portão (Alpendre conta exatamente como Portão!)
     if (r.roles?.gate) {
@@ -1242,6 +1383,18 @@ export const buildPastoralReportData = (
       if (acc) {
         acc.praise++;
         trackActMeta(acc, r, 'praise');
+      }
+    }
+
+    // Reunião de Culto Profético (exceto EBD)
+    if (propheticEligible && r.roles?.propheticMeeting) {
+      const pName = r.roles.propheticMeeting.trim();
+      if (!RESERVED_WORKERS.has(pName.toUpperCase())) {
+        const acc = workerAccMap.get(pName);
+        if (acc) {
+          acc.propheticMeeting++;
+          trackActMeta(acc, r, 'propheticMeeting');
+        }
       }
     }
 
@@ -1271,6 +1424,47 @@ export const buildPastoralReportData = (
     }
   }
 
+  const sgWithoutGiftsCount = sgInformedCount - sgWithGiftsCount;
+  const spiritualGifts: SpiritualGiftsSummary = {
+    informedCount: sgInformedCount,
+    withGiftsCount: sgWithGiftsCount,
+    withoutGiftsCount: sgWithoutGiftsCount,
+    percentWithGifts: sgInformedCount > 0 ? roundPct(sgWithGiftsCount, sgInformedCount) : 0,
+    totalGiftsCount: sgTotalGiftsCount,
+    avgGiftsWhenPresent:
+      sgWithGiftsCount > 0 ? Math.round((sgTotalGiftsCount / sgWithGiftsCount) * 10) / 10 : 0,
+    avgGiftsPerInformedService:
+      sgInformedCount > 0 ? Math.round((sgTotalGiftsCount / sgInformedCount) * 10) / 10 : 0,
+    byType: Array.from(sgByTypeMap.entries())
+      .map(([key, v]) => ({
+        key,
+        label: v.label,
+        informedCount: v.informedCount,
+        withGiftsCount: v.withGiftsCount,
+        percentWithGifts: v.informedCount > 0 ? roundPct(v.withGiftsCount, v.informedCount) : 0,
+        totalGiftsCount: v.totalGiftsCount,
+        avgGiftsWhenPresent:
+          v.withGiftsCount > 0 ? Math.round((v.totalGiftsCount / v.withGiftsCount) * 10) / 10 : 0,
+      }))
+      .sort((a, b) => b.totalGiftsCount - a.totalGiftsCount || b.withGiftsCount - a.withGiftsCount),
+    byMonth: Array.from(sgByMonthMap.values())
+      .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+      .map((m) => {
+        const attMonth = monthlyMap.get(m.monthKey);
+        return {
+          monthKey: m.monthKey,
+          shortLabel: m.shortLabel,
+          fullLabel: m.fullLabel,
+          informedCount: m.informedCount,
+          withGiftsCount: m.withGiftsCount,
+          percentWithGifts: m.informedCount > 0 ? roundPct(m.withGiftsCount, m.informedCount) : 0,
+          totalGiftsCount: m.totalGiftsCount,
+          avgAttendance:
+            attMonth && attMonth.servicesWithAttendance > 0 ? attMonth.avgTotal : null,
+        };
+      }),
+  };
+
   const todayNoon = new Date();
   todayNoon.setHours(12, 0, 0, 0);
 
@@ -1280,9 +1474,12 @@ export const buildPastoralReportData = (
   const totalGateActs = teamAccs.reduce((s, a) => s + a.gate, 0);
   const totalPraiseActs = teamAccs.reduce((s, a) => s + a.praise, 0);
   const totalWordActs = teamAccs.reduce((s, a) => s + a.word, 0);
-  const totalTeamActs = totalGateActs + totalPraiseActs + totalWordActs;
+  const totalPropheticActs = teamAccs.reduce((s, a) => s + a.propheticMeeting, 0);
+  const totalTeamActs = totalGateActs + totalPraiseActs + totalWordActs + totalPropheticActs;
 
-  const activeTeamAccs = teamAccs.filter((a) => a.gate + a.praise + a.word > 0);
+  const activeTeamAccs = teamAccs.filter(
+    (a) => a.gate + a.praise + a.word + a.propheticMeeting > 0
+  );
   const avgActsPerActiveMember =
     activeTeamAccs.length > 0
       ? Math.round((totalTeamActs / activeTeamAccs.length) * 10) / 10
@@ -1309,7 +1506,7 @@ export const buildPastoralReportData = (
     typeMap.has(k)
   );
   const getEligibleDaysForRole = (
-    rKey: 'gate' | 'praise' | 'word',
+    rKey: 'gate' | 'praise' | 'word' | 'propheticMeeting',
     forRole?: WorkerRole
   ): string[] => {
     const base = regularPeriodDayKeys.filter((k) => isServiceTypeEligibleForRole(k, rKey));
@@ -1322,7 +1519,7 @@ export const buildPastoralReportData = (
   };
 
   const buildRow = (acc: WorkerAcc): WorkerReportRow => {
-    const total = acc.gate + acc.praise + acc.word;
+    const total = acc.gate + acc.praise + acc.word + acc.propheticMeeting;
     let daysSinceLast: number | null = null;
     if (acc.lastDateInFullHistory) {
       const ld = parseLocalDate(acc.lastDateInFullHistory);
@@ -1335,14 +1532,15 @@ export const buildPastoralReportData = (
     }
 
     const byDayRole: DayRoleBreakdown[] = REGULAR_DAYS_ORDER.map((d) => {
-      const val = acc.byDayMap.get(d.key) || { gate: 0, praise: 0, word: 0 };
+      const val = acc.byDayMap.get(d.key) || { gate: 0, praise: 0, word: 0, propheticMeeting: 0 };
       return {
         key: d.key,
         shortLabel: d.shortLabel,
         gate: val.gate,
         praise: val.praise,
         word: val.word,
-        total: val.gate + val.praise + val.word,
+        propheticMeeting: val.propheticMeeting,
+        total: val.gate + val.praise + val.word + val.propheticMeeting,
       };
     });
 
@@ -1399,6 +1597,7 @@ export const buildPastoralReportData = (
           const extras: string[] = [];
           if (acc.praise > 0) extras.push(`${acc.praise} no Louvor`);
           if (acc.gate > 0) extras.push(`${acc.gate} no Portão`);
+          if (acc.propheticMeeting > 0) extras.push(`${acc.propheticMeeting} no Culto Profético`);
           topSummary = `Palavra (${acc.word}x)${dayText}${extras.length > 0 ? ` — também atuou ${extras.join(' e ')}` : ''}.`;
         } else if (acc.praise > 0) {
           const mainPraiseDay = getEligibleDaysForRole('praise', 'pastor')
@@ -1574,6 +1773,7 @@ export const buildPastoralReportData = (
       gate: acc.gate,
       praise: acc.praise,
       word: acc.word,
+      propheticMeeting: acc.propheticMeeting,
       total,
       distinctServicesCount: acc.serviceIds.size,
       percentOfTeamActs: acc.role === 'pastor' ? 0 : roundPct(total, totalTeamActs),
@@ -1601,7 +1801,7 @@ export const buildPastoralReportData = (
   const inactiveTeamRows = teamRows.filter((w) => w.total === 0);
 
   const buildRoleRanking = (
-    role: 'gate' | 'praise' | 'word',
+    role: 'gate' | 'praise' | 'word' | 'propheticMeeting',
     roleTotal: number
   ): WorkerRoleRankItem[] => {
     return teamRows
@@ -1622,6 +1822,7 @@ export const buildPastoralReportData = (
     gate: buildRoleRanking('gate', totalGateActs),
     praise: buildRoleRanking('praise', totalPraiseActs),
     word: buildRoleRanking('word', totalWordActs),
+    propheticMeeting: buildRoleRanking('propheticMeeting', totalPropheticActs),
   };
 
   // ======================== 4. INTEGRIDADE & TEXTOS BÍBLICOS ========================
@@ -1630,6 +1831,8 @@ export const buildPastoralReportData = (
   let praiseWorkerEligibleCount = 0;
   let withWordCount = 0;
   let wordEligibleCount = 0;
+  let withPropheticCount = 0;
+  let propheticEligibleCount = 0;
   let withSongsCount = 0;
   let withScriptureCount = 0;
   let scriptureEligibleCount = 0;
@@ -1642,10 +1845,12 @@ export const buildPastoralReportData = (
     const typeKey = getServiceTypeKey(r.date, r.description);
     const praiseEligible = isServiceTypeEligibleForRole(typeKey, 'praise');
     const wordEligible = isServiceTypeEligibleForRole(typeKey, 'word');
+    const propheticEligible = isServiceTypeEligibleForRole(typeKey, 'propheticMeeting');
 
     const hasGate = Boolean(r.roles?.gate?.trim());
     const hasPraiseW = Boolean(r.roles?.praise?.trim());
     const hasWord = Boolean(r.roles?.word?.trim());
+    const hasProphetic = Boolean(r.roles?.propheticMeeting?.trim());
     const isTransmission = (r.roles?.word || '').trim().toUpperCase().startsWith('TRANSMISS');
     const hasScripture = Boolean(r.roles?.scripture?.trim());
     const hasSongs = resolveRecordSongUsages(r).some((u) => u.edition !== 'group');
@@ -1658,6 +1863,10 @@ export const buildPastoralReportData = (
     if (wordEligible) {
       wordEligibleCount++;
       if (hasWord) withWordCount++;
+    }
+    if (propheticEligible) {
+      propheticEligibleCount++;
+      if (hasProphetic) withPropheticCount++;
     }
     if (hasSongs) withSongsCount++;
 
@@ -2023,6 +2232,7 @@ export const buildPastoralReportData = (
       totalGateActs,
       totalPraiseActs,
       totalWordActs,
+      totalPropheticActs,
       activeTeamCount: activeTeamAccs.length,
       totalTeamRegistered: teamRows.length,
       avgActsPerActiveMember,
@@ -2030,6 +2240,7 @@ export const buildPastoralReportData = (
       wordOrigin,
       rankingsByRole,
     },
+    spiritualGifts,
     integrity: {
       withAttendanceCount: servicesWithAttendance,
       withAttendancePercent:
@@ -2039,6 +2250,8 @@ export const buildPastoralReportData = (
       praiseWorkerEligibleCount,
       withWordCount,
       wordEligibleCount,
+      withPropheticCount,
+      propheticEligibleCount,
       withSongsCount,
       withScriptureCount,
       scriptureEligibleCount,
@@ -2055,30 +2268,59 @@ export const buildPastoralReportData = (
 };
 
 export const generatePastoralWhatsAppSummary = (data: PastoralReportData): string => {
+  const opts = data.options;
   const church =
-    data.options.churchName && data.options.churchName !== 'Clique aqui'
-      ? data.options.churchName.toUpperCase()
+    opts.churchName && opts.churchName !== 'Clique aqui'
+      ? opts.churchName.toUpperCase()
       : 'IGREJA CRISTÃ MARANATA';
+  const showVisitors = opts.includeVisitorsBreakdown !== false;
+  const showGifts = opts.includeSpiritualGifts !== false;
+  const showCoverage = opts.includePraiseCoverage !== false;
+  const showRepetition = opts.includePraiseRepetition !== false;
+  const showProphetic = opts.includePropheticInWorkers !== false;
+
   const lines: string[] = [
     `*${church}*`,
     `*RELATÓRIO PASTORAL*`,
-    `Período: ${data.options.periodLabel}`,
+    `Período: ${opts.periodLabel}`,
     '',
     `*Resumo:*`,
     `• Cultos realizados: ${data.totalServices}`,
   ];
-  if (data.servicesWithAttendance > 0) {
+  if (opts.includeAttendance && data.servicesWithAttendance > 0) {
+    const visitorsSuffix = showVisitors
+      ? ` | ${data.attendance.avgVisitors.toLocaleString('pt-BR')} visitantes`
+      : '';
     lines.push(
-      `• Média de presença: ${data.attendance.avgTotal} pessoas (${data.attendance.avgMembers} membros | ${data.attendance.avgVisitors.toLocaleString('pt-BR')} visitantes)`
+      `• Média de presença: ${data.attendance.avgTotal} pessoas (${data.attendance.avgMembers} membros${visitorsSuffix})`
     );
   }
-  lines.push(
-    `• Coletânea ${data.options.primaryEdition} (sem Clamor): ${data.praises.principalNoClamor.playedCount}/${data.praises.principalNoClamor.totalSongs} hinos (${data.praises.principalNoClamor.playedPercent.toFixed(1)}%) — média ${data.praises.repetition.avgExecutionsPerSong.toLocaleString('pt-BR')}x/hino`,
-    `• Ritmo de repetição: ${data.praises.repetition.label}${data.praises.repetition.avgDaysBetweenRepeats !== null ? ` (média de ${data.praises.repetition.avgDaysBetweenRepeats} dias | ${data.praises.repetition.over30Percent}% após 30+ dias)` : ''}`,
-    `• Equipe ativa: ${data.workers.activeTeamCount}/${data.workers.totalTeamRegistered} irmãos (${data.workers.totalTeamActs} atuações)`,
-    '',
-    `Segue em anexo o relatório completo em PDF.`,
-    `_Maranata: O Senhor Jesus Vem!_`
-  );
+  if (showGifts && data.spiritualGifts.informedCount > 0) {
+    lines.push(
+      `• Dons espirituais: ${data.spiritualGifts.withGiftsCount}/${data.spiritualGifts.informedCount} cultos (${data.spiritualGifts.percentWithGifts}%) — ${data.spiritualGifts.totalGiftsCount} ${data.spiritualGifts.totalGiftsCount === 1 ? 'dom' : 'dons'}`
+    );
+  }
+  if (opts.includePraises && showCoverage) {
+    lines.push(
+      `• Coletânea ${opts.primaryEdition} (sem Clamor): ${data.praises.principalNoClamor.playedCount}/${data.praises.principalNoClamor.totalSongs} hinos (${data.praises.principalNoClamor.playedPercent.toFixed(1)}%) — média ${data.praises.repetition.avgExecutionsPerSong.toLocaleString('pt-BR')}x/hino`
+    );
+  }
+  if (opts.includePraises && showRepetition) {
+    lines.push(
+      `• Ritmo de repetição: ${data.praises.repetition.label}${data.praises.repetition.avgDaysBetweenRepeats !== null ? ` (média de ${data.praises.repetition.avgDaysBetweenRepeats} dias | ${data.praises.repetition.over30Percent}% após 30+ dias)` : ''}`
+    );
+  }
+  if (opts.includeWorkers) {
+    const effectiveActs = showProphetic
+      ? data.workers.totalTeamActs
+      : data.workers.totalTeamActs - data.workers.totalPropheticActs;
+    const effectiveActive = showProphetic
+      ? data.workers.activeTeamCount
+      : data.workers.teamRows.filter((w) => w.gate + w.praise + w.word > 0).length;
+    lines.push(
+      `• Equipe ativa: ${effectiveActive}/${data.workers.totalTeamRegistered} irmãos (${effectiveActs} atuações)`
+    );
+  }
+  lines.push('', `Segue em anexo o relatório completo em PDF.`, `_Maranata: O Senhor Jesus Vem!_`);
   return lines.join('\n');
 };

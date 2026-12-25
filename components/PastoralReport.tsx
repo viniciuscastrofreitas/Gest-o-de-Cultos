@@ -35,9 +35,10 @@ const getLastDayOfMonth = (year: number, monthIndex0: number): string => {
 };
 
 const ROLE_COLORS = {
-  gate: '#2563eb',   // Blue - Portão
-  praise: '#10b981', // Green - Louvor
-  word: '#f59e0b',   // Amber - Palavra
+  gate: '#2563eb',             // Blue - Portão
+  praise: '#10b981',           // Green - Louvor
+  word: '#f59e0b',             // Amber - Palavra
+  propheticMeeting: '#0891b2', // Cyan - Culto Profético
 };
 
 interface DonutSegment {
@@ -123,9 +124,19 @@ const WordOriginDonut: React.FC<{ segments: DonutSegment[]; total: number }> = (
   );
 };
 
-const StackedDayChartCard: React.FC<{ worker: WorkerReportRow }> = ({ worker }) => {
+const StackedDayChartCard: React.FC<{ worker: WorkerReportRow; showProphetic?: boolean }> = ({
+  worker,
+  showProphetic = true,
+}) => {
   const roleMeta = getWorkerRoleMeta(worker.role);
-  const maxDayTotal = Math.max(1, ...worker.byDayRole.map((d) => d.total));
+  const effectiveProphetic = showProphetic ? worker.propheticMeeting : 0;
+  const effectiveTotal = worker.gate + worker.praise + worker.word + effectiveProphetic;
+  const maxDayTotal = Math.max(
+    1,
+    ...worker.byDayRole.map((d) =>
+      showProphetic ? d.total : d.gate + d.praise + d.word
+    )
+  );
 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm">
@@ -139,9 +150,9 @@ const StackedDayChartCard: React.FC<{ worker: WorkerReportRow }> = ({ worker }) 
           </span>
         </div>
         <div className="text-right shrink-0">
-          <p className="text-sm font-black text-slate-800 leading-none">{worker.total}</p>
+          <p className="text-sm font-black text-slate-800 leading-none tabular-nums">{effectiveTotal}</p>
           <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">
-            {worker.total === 1 ? 'atuação' : 'atuações'}
+            {effectiveTotal === 1 ? 'atuação' : 'atuações'}
           </p>
         </div>
       </div>
@@ -149,22 +160,25 @@ const StackedDayChartCard: React.FC<{ worker: WorkerReportRow }> = ({ worker }) 
       {/* Stacked Column Chart */}
       <div className="grid grid-cols-7 gap-1.5 items-end h-24 pt-4 border-b border-slate-200">
         {worker.byDayRole.map((day) => {
-          const heightPct = day.total > 0 ? Math.max(12, Math.round((day.total / maxDayTotal) * 100)) : 0;
-          const gatePct = day.total > 0 ? (day.gate / day.total) * 100 : 0;
-          const praisePct = day.total > 0 ? (day.praise / day.total) * 100 : 0;
-          const wordPct = day.total > 0 ? (day.word / day.total) * 100 : 0;
+          const dayProphetic = showProphetic ? day.propheticMeeting : 0;
+          const dayTotal = day.gate + day.praise + day.word + dayProphetic;
+          const heightPct = dayTotal > 0 ? Math.max(12, Math.round((dayTotal / maxDayTotal) * 100)) : 0;
+          const gatePct = dayTotal > 0 ? (day.gate / dayTotal) * 100 : 0;
+          const praisePct = dayTotal > 0 ? (day.praise / dayTotal) * 100 : 0;
+          const wordPct = dayTotal > 0 ? (day.word / dayTotal) * 100 : 0;
+          const propheticPct = dayTotal > 0 ? (dayProphetic / dayTotal) * 100 : 0;
 
           return (
             <div key={day.key} className="flex flex-col items-center justify-end h-full">
-              {day.total > 0 && (
+              {dayTotal > 0 && (
                 <span className="text-[9px] font-black text-slate-600 leading-none mb-0.5 tabular-nums">
-                  {day.total}
+                  {dayTotal}
                 </span>
               )}
               <div
                 className="w-full max-w-[26px] rounded-t-md overflow-hidden flex flex-col-reverse bg-slate-100 transition-all"
-                style={{ height: day.total > 0 ? `${heightPct}%` : '4px' }}
-                title={`${day.shortLabel}: Portão ${day.gate}, Louvor ${day.praise}, Palavra ${day.word}`}
+                style={{ height: dayTotal > 0 ? `${heightPct}%` : '4px' }}
+                title={`${day.shortLabel}: Portão ${day.gate}, Louvor ${day.praise}, Palavra ${day.word}${dayProphetic > 0 ? `, Profético ${dayProphetic}` : ''}`}
               >
                 {day.gate > 0 && (
                   <div style={{ height: `${gatePct}%`, backgroundColor: ROLE_COLORS.gate }} />
@@ -174,6 +188,9 @@ const StackedDayChartCard: React.FC<{ worker: WorkerReportRow }> = ({ worker }) 
                 )}
                 {day.word > 0 && (
                   <div style={{ height: `${wordPct}%`, backgroundColor: ROLE_COLORS.word }} />
+                )}
+                {dayProphetic > 0 && (
+                  <div style={{ height: `${propheticPct}%`, backgroundColor: ROLE_COLORS.propheticMeeting }} />
                 )}
               </div>
             </div>
@@ -199,23 +216,32 @@ const StackedDayChartCard: React.FC<{ worker: WorkerReportRow }> = ({ worker }) 
           <span className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: ROLE_COLORS.gate }} />
           Portão:{' '}
           <strong className="text-slate-800">
-            {worker.gate} ({worker.total > 0 ? Math.round((worker.gate / worker.total) * 100) : 0}%)
+            {worker.gate} ({effectiveTotal > 0 ? Math.round((worker.gate / effectiveTotal) * 100) : 0}%)
           </strong>
         </span>
         <span className="flex items-center gap-1">
           <span className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: ROLE_COLORS.praise }} />
           Louvor:{' '}
           <strong className="text-slate-800">
-            {worker.praise} ({worker.total > 0 ? Math.round((worker.praise / worker.total) * 100) : 0}%)
+            {worker.praise} ({effectiveTotal > 0 ? Math.round((worker.praise / effectiveTotal) * 100) : 0}%)
           </strong>
         </span>
         <span className="flex items-center gap-1">
           <span className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: ROLE_COLORS.word }} />
           Palavra:{' '}
           <strong className="text-slate-800">
-            {worker.word} ({worker.total > 0 ? Math.round((worker.word / worker.total) * 100) : 0}%)
+            {worker.word} ({effectiveTotal > 0 ? Math.round((worker.word / effectiveTotal) * 100) : 0}%)
           </strong>
         </span>
+        {effectiveProphetic > 0 && (
+          <span className="flex items-center gap-1">
+            <span className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: ROLE_COLORS.propheticMeeting }} />
+            Profético:{' '}
+            <strong className="text-slate-800">
+              {effectiveProphetic} ({effectiveTotal > 0 ? Math.round((effectiveProphetic / effectiveTotal) * 100) : 0}%)
+            </strong>
+          </span>
+        )}
       </div>
     </div>
   );
@@ -300,13 +326,96 @@ const PastoralReport: React.FC<Props> = ({
   });
   const [notes, setNotes] = useState<string>('');
 
-  const [includeAttendance, setIncludeAttendance] = useState(true);
-  const [includePraises, setIncludePraises] = useState(true);
-  const [includeWorkers, setIncludeWorkers] = useState(true);
-  const [includeWorkerProfiles, setIncludeWorkerProfiles] = useState(true);
-  const [includeScriptures, setIncludeScriptures] = useState(false);
-  const [includeIntegrity, setIncludeIntegrity] = useState(true);
-  const [includeServiceList, setIncludeServiceList] = useState(false);
+  const SECTIONS_STORAGE_KEY = 'pastoral_report_sections_v2';
+  const DEFAULT_SECTIONS = {
+    includeExecutiveSummary: true,
+    includeHighlights: true,
+    includeActionPlan: true,
+    includeNotesAndSignatures: true,
+    includeAttendance: true,
+    includeAttendanceMonthly: true,
+    includeVisitorsBreakdown: true,
+    includeEbdBreakdown: true,
+    includeTopServices: true,
+    includeSpiritualGifts: true,
+    includeSpiritualGiftsMonthly: true,
+    includePraises: true,
+    includePraiseCoverage: true,
+    includePraiseRepetition: true,
+    includePraiseTopSongs: true,
+    includePraiseExtras: true,
+    includeWorkers: true,
+    includePropheticInWorkers: true,
+    includeWordOrigin: true,
+    includeWorkerRankings: true,
+    includeWorkerDayMap: true,
+    includeWorkerProfiles: true,
+    includeScriptures: false,
+    includeIntegrity: true,
+    includeServiceList: false,
+  };
+  type SectionsConfig = typeof DEFAULT_SECTIONS;
+
+  const [sections, setSections] = useState<SectionsConfig>(() => {
+    try {
+      const saved = localStorage.getItem(SECTIONS_STORAGE_KEY);
+      if (saved) {
+        return { ...DEFAULT_SECTIONS, ...JSON.parse(saved) };
+      }
+    } catch {
+      // ignore
+    }
+    return DEFAULT_SECTIONS;
+  });
+
+  const updateSection = (key: keyof SectionsConfig, value: boolean) => {
+    setSections((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const applySectionPreset = (mode: 'full' | 'essential' | 'clear') => {
+    if (mode === 'full') {
+      setSections({
+        ...DEFAULT_SECTIONS,
+        includeScriptures: true,
+        includeServiceList: true,
+      });
+    } else if (mode === 'essential') {
+      setSections({
+        includeExecutiveSummary: true,
+        includeHighlights: true,
+        includeActionPlan: true,
+        includeNotesAndSignatures: true,
+        includeAttendance: true,
+        includeAttendanceMonthly: true,
+        includeVisitorsBreakdown: true,
+        includeEbdBreakdown: false,
+        includeTopServices: false,
+        includeSpiritualGifts: true,
+        includeSpiritualGiftsMonthly: false,
+        includePraises: true,
+        includePraiseCoverage: true,
+        includePraiseRepetition: true,
+        includePraiseTopSongs: false,
+        includePraiseExtras: false,
+        includeWorkers: true,
+        includePropheticInWorkers: true,
+        includeWordOrigin: true,
+        includeWorkerRankings: true,
+        includeWorkerDayMap: false,
+        includeWorkerProfiles: false,
+        includeScriptures: false,
+        includeIntegrity: false,
+        includeServiceList: false,
+      });
+    } else {
+      const cleared = Object.keys(DEFAULT_SECTIONS).reduce((acc, k) => {
+        acc[k as keyof SectionsConfig] = false;
+        return acc;
+      }, {} as SectionsConfig);
+      setSections(cleared);
+    }
+  };
+
   const [showAllWorkersPreview, setShowAllWorkersPreview] = useState(false);
 
   const [isGenerating, setIsGenerating] = useState(false);
@@ -339,6 +448,14 @@ const PastoralReport: React.FC<Props> = ({
       // ignore
     }
   }, [recipient]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SECTIONS_STORAGE_KEY, JSON.stringify(sections));
+    } catch {
+      // ignore
+    }
+  }, [sections]);
 
   const showToast = (type: 'success' | 'info' | 'error', text: string) => {
     setFeedback({ type, text });
@@ -443,13 +560,8 @@ const PastoralReport: React.FC<Props> = ({
       preparedBy,
       recipient,
       notes,
-      includeAttendance,
-      includePraises,
-      includeWorkers,
-      includeWorkerProfiles: includeWorkers && includeWorkerProfiles,
-      includeScriptures,
-      includeIntegrity,
-      includeServiceList,
+      ...sections,
+      includeWorkerProfiles: sections.includeWorkers && sections.includeWorkerProfiles,
       workerRoles,
     });
   }, [
@@ -463,13 +575,7 @@ const PastoralReport: React.FC<Props> = ({
     preparedBy,
     recipient,
     notes,
-    includeAttendance,
-    includePraises,
-    includeWorkers,
-    includeWorkerProfiles,
-    includeScriptures,
-    includeIntegrity,
-    includeServiceList,
+    sections,
   ]);
 
   const handleDownloadPdf = () => {
@@ -724,69 +830,137 @@ const PastoralReport: React.FC<Props> = ({
           </label>
         </div>
 
-        {/* Seções do Relatório */}
-        <div className="space-y-2.5 pt-2 border-t border-slate-100">
-          <p className="text-[11px] font-black uppercase tracking-wider text-slate-500">
-            2. O que incluir no relatório
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {[
-              {
-                label: 'Presença nos Cultos',
-                checked: includeAttendance,
-                onChange: setIncludeAttendance,
-              },
-              {
-                label: 'Louvores e Coletâneas',
-                checked: includePraises,
-                onChange: setIncludePraises,
-              },
-              {
-                label: 'Equipe, Gráficos e Rankings',
-                checked: includeWorkers,
-                onChange: setIncludeWorkers,
-              },
-              {
-                label: 'Ficha Individual da Equipe',
-                checked: includeWorkers && includeWorkerProfiles,
-                disabled: !includeWorkers,
-                onChange: setIncludeWorkerProfiles,
-              },
-              {
-                label: 'Textos Bíblicos (Opcional)',
-                checked: includeScriptures,
-                onChange: setIncludeScriptures,
-              },
-              {
-                label: 'Pendências de Registro',
-                checked: includeIntegrity,
-                onChange: setIncludeIntegrity,
-              },
-              {
-                label: 'Anexo: Lista de Cultos',
-                checked: includeServiceList,
-                onChange: setIncludeServiceList,
-              },
-            ].map((item) => (
-              <label
-                key={item.label}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors select-none ${
-                  item.disabled
-                    ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
-                    : item.checked
-                    ? 'bg-indigo-50/70 text-indigo-900 border-indigo-200 cursor-pointer'
-                    : 'bg-white text-slate-600 border-slate-200 cursor-pointer hover:bg-slate-50'
-                }`}
+        {/* Seções do Relatório (controle fino por tema) */}
+        <div className="space-y-3 pt-2 border-t border-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+              2. O que incluir no relatório
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => applySectionPreset('full')}
+                className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[10px] font-black uppercase tracking-wider hover:bg-slate-700 transition-colors whitespace-nowrap"
               >
-                <input
-                  type="checkbox"
-                  checked={item.checked}
-                  disabled={item.disabled}
-                  onChange={(e) => item.onChange(e.target.checked)}
-                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                />
-                <span>{item.label}</span>
-              </label>
+                Relatório Completo
+              </button>
+              <button
+                type="button"
+                onClick={() => applySectionPreset('essential')}
+                className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-black uppercase tracking-wider hover:bg-indigo-100 transition-colors whitespace-nowrap"
+              >
+                Resumo Essencial
+              </button>
+              <button
+                type="button"
+                onClick={() => applySectionPreset('clear')}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-black uppercase tracking-wider hover:bg-slate-200 transition-colors whitespace-nowrap"
+              >
+                Limpar
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {(
+              [
+                {
+                  group: 'Geral',
+                  icon: 'summarize',
+                  items: [
+                    { key: 'includeExecutiveSummary', label: 'Resumo em 1 minuto' },
+                    { key: 'includeHighlights', label: 'Pontos positivos e atenção' },
+                    { key: 'includeActionPlan', label: 'Plano prático' },
+                    { key: 'includeNotesAndSignatures', label: 'Observações e assinaturas' },
+                  ],
+                },
+                {
+                  group: 'Presença e Dons',
+                  icon: 'groups',
+                  items: [
+                    { key: 'includeAttendance', label: 'Presença nos cultos (médias)' },
+                    { key: 'includeAttendanceMonthly', label: 'Evolução mensal de presença', parent: 'includeAttendance' },
+                    { key: 'includeVisitorsBreakdown', label: 'Visitantes (destaque separado)', parent: 'includeAttendance' },
+                    { key: 'includeEbdBreakdown', label: 'Detalhamento EBD (Adultos/CIAS)', parent: 'includeAttendance' },
+                    { key: 'includeTopServices', label: 'Maiores públicos do período', parent: 'includeAttendance' },
+                    { key: 'includeSpiritualGifts', label: 'Dons Espirituais (totais e por culto)' },
+                    { key: 'includeSpiritualGiftsMonthly', label: 'Evolução mensal de dons', parent: 'includeSpiritualGifts' },
+                  ],
+                },
+                {
+                  group: 'Louvores e Coletâneas',
+                  icon: 'music_note',
+                  items: [
+                    { key: 'includePraises', label: 'Incluir bloco de Louvores' },
+                    { key: 'includePraiseCoverage', label: 'Cobertura das coletâneas', parent: 'includePraises' },
+                    { key: 'includePraiseRepetition', label: 'Taxa de repetição e faixas', parent: 'includePraises' },
+                    { key: 'includePraiseTopSongs', label: 'Louvores mais cantados', parent: 'includePraises' },
+                    { key: 'includePraiseExtras', label: 'Avulsos e lista de aprendizado', parent: 'includePraises' },
+                  ],
+                },
+                {
+                  group: 'Equipe e Escala',
+                  icon: 'badge',
+                  items: [
+                    { key: 'includeWorkers', label: 'Incluir bloco de Equipe' },
+                    { key: 'includePropheticInWorkers', label: 'Culto Profético na equipe', parent: 'includeWorkers' },
+                    { key: 'includeWordOrigin', label: 'Origem da Palavra', parent: 'includeWorkers' },
+                    { key: 'includeWorkerRankings', label: 'Rankings por função', parent: 'includeWorkers' },
+                    { key: 'includeWorkerDayMap', label: 'Mapa visual por dia e função', parent: 'includeWorkers' },
+                    { key: 'includeWorkerProfiles', label: 'Ficha individual da equipe', parent: 'includeWorkers' },
+                  ],
+                },
+                {
+                  group: 'Extras e Anexos',
+                  icon: 'menu_book',
+                  items: [
+                    { key: 'includeScriptures', label: 'Textos bíblicos mais lidos' },
+                    { key: 'includeIntegrity', label: 'Pendências e lacunas' },
+                    { key: 'includeServiceList', label: 'Anexo: lista de cultos' },
+                  ],
+                },
+              ] as {
+                group: string;
+                icon: string;
+                items: { key: keyof SectionsConfig; label: string; parent?: keyof SectionsConfig }[];
+              }[]
+            ).map((grp) => (
+              <div
+                key={grp.group}
+                className="bg-slate-50/70 border border-slate-200 rounded-2xl p-3 space-y-2"
+              >
+                <div className="flex items-center gap-1.5 text-slate-700 pb-1 border-b border-slate-200/80">
+                  <span className="material-icons text-sm text-indigo-600">{grp.icon}</span>
+                  <span className="text-[10px] font-black uppercase tracking-wider">{grp.group}</span>
+                </div>
+                <div className="space-y-1.5">
+                  {grp.items.map((item) => {
+                    const disabled = item.parent ? !sections[item.parent] : false;
+                    const checked = disabled ? false : sections[item.key];
+                    return (
+                      <label
+                        key={item.key}
+                        className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-[11px] font-bold transition-colors select-none ${
+                          disabled
+                            ? 'text-slate-400 cursor-not-allowed'
+                            : checked
+                            ? 'bg-white text-slate-900 border border-indigo-200/80 cursor-pointer'
+                            : 'text-slate-600 hover:bg-white/70 cursor-pointer border border-transparent'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={disabled}
+                          onChange={(e) => updateSection(item.key, e.target.checked)}
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                        />
+                        <span className="leading-tight">{item.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
             ))}
           </div>
         </div>
@@ -869,6 +1043,34 @@ const PastoralReport: React.FC<Props> = ({
             </p>
           </div>
 
+          {(() => {
+            let secCounter = 1;
+            const nextSecLabel = () => String(secCounter++).padStart(2, '0');
+            const showProphetic = sections.includePropheticInWorkers;
+            const effectiveTeamActs = showProphetic
+              ? reportData.workers.totalTeamActs
+              : reportData.workers.totalTeamActs - reportData.workers.totalPropheticActs;
+            const effectiveActiveCount = showProphetic
+              ? reportData.workers.activeTeamCount
+              : reportData.workers.teamRows.filter((w) => w.gate + w.praise + w.word > 0).length;
+            const effectiveActiveRows = showProphetic
+              ? activeTeamRows
+              : activeTeamRows.filter((w) => w.gate + w.praise + w.word > 0);
+            const effectiveVisibleProfiles = showAllWorkersPreview
+              ? effectiveActiveRows
+              : effectiveActiveRows.slice(0, 6);
+            const maxGiftsMonthTotal = Math.max(
+              1,
+              ...reportData.spiritualGifts.byMonth.map((m) => m.totalGiftsCount)
+            );
+            const topSongsPreview = reportData.praises.principalNoClamor.topSongs.slice(0, 6);
+            const anyPraiseSub =
+              sections.includePraiseCoverage ||
+              sections.includePraiseRepetition ||
+              sections.includePraiseTopSongs ||
+              sections.includePraiseExtras;
+
+            return (
           <div className="p-5 sm:p-6 space-y-8">
             {/* 4 KPIs principais */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -905,7 +1107,8 @@ const PastoralReport: React.FC<Props> = ({
                   )}
                 </div>
                 <p className="text-[10px] font-semibold text-slate-500 mt-0.5">
-                  {reportData.attendance.avgMembers} membros · {reportData.attendance.avgVisitors} visit.
+                  {reportData.attendance.avgMembers} membros
+                  {sections.includeVisitorsBreakdown ? ` · ${reportData.attendance.avgVisitors} visit.` : ''}
                 </p>
               </div>
 
@@ -929,96 +1132,117 @@ const PastoralReport: React.FC<Props> = ({
                   Equipe Ativa
                 </p>
                 <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
-                  {reportData.workers.activeTeamCount}
+                  {effectiveActiveCount}
                   <span className="text-sm font-bold text-slate-400">
                     /{reportData.workers.totalTeamRegistered}
                   </span>
                 </p>
                 <p className="text-[10px] font-semibold text-slate-500 mt-0.5">
-                  {reportData.workers.totalTeamActs} atuações da equipe
+                  {effectiveTeamActs} atuações da equipe
                 </p>
               </div>
             </div>
 
-            {/* 01 Resumo em 1 Minuto */}
-            <section className="space-y-3">
-              <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-slate-900 text-white text-[10px] font-black flex items-center justify-center">
-                  01
-                </span>
-                <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">
-                  Resumo em 1 Minuto
-                </h4>
-              </div>
-              <div className="bg-indigo-50/60 border border-indigo-100 rounded-2xl p-4 space-y-2">
-                {reportData.executiveParagraphs.map((p, idx) => (
-                  <p key={idx} className="text-xs sm:text-[13px] leading-relaxed text-slate-700 font-medium">
-                    {p}
-                  </p>
-                ))}
-              </div>
-
-              {/* Pontos Positivos vs O que Merece Atenção */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-2.5">
-                  <div className="flex items-center gap-1.5 text-emerald-800">
-                    <span className="material-icons text-base">thumb_up</span>
-                    <span className="text-[11px] font-black uppercase tracking-wider">
-                      Pontos Positivos
-                    </span>
-                  </div>
-                  {reportData.positiveItems.length === 0 ? (
-                    <p className="text-xs text-emerald-900/70">Sem destaques registrados ainda.</p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {reportData.positiveItems.map((item, i) => (
-                        <li key={i} className="text-xs text-emerald-950 leading-snug">
-                          <strong className="block font-black">{item.title}</strong>
-                          <span className="text-emerald-900/80 font-medium">{item.detail}</span>
-                        </li>
+            {/* Resumo em 1 Minuto e Destaques */}
+            {(sections.includeExecutiveSummary || sections.includeHighlights) && (
+              <section className="space-y-3">
+                {sections.includeExecutiveSummary && (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded-lg bg-slate-900 text-white text-[10px] font-black flex items-center justify-center">
+                        {nextSecLabel()}
+                      </span>
+                      <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">
+                        Resumo em 1 Minuto
+                      </h4>
+                    </div>
+                    <div className="bg-indigo-50/60 border border-indigo-100 rounded-2xl p-4 space-y-2">
+                      {reportData.executiveParagraphs.map((p, idx) => (
+                        <p key={idx} className="text-xs sm:text-[13px] leading-relaxed text-slate-700 font-medium">
+                          {p}
+                        </p>
                       ))}
-                    </ul>
-                  )}
-                </div>
+                    </div>
+                  </>
+                )}
 
-                <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2.5">
-                  <div className="flex items-center gap-1.5 text-amber-800">
-                    <span className="material-icons text-base">priority_high</span>
-                    <span className="text-[11px] font-black uppercase tracking-wider">
-                      O que Merece Atenção
-                    </span>
+                {sections.includeHighlights && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                    <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-2.5">
+                      <div className="flex items-center gap-1.5 text-emerald-800">
+                        <span className="material-icons text-base">thumb_up</span>
+                        <span className="text-[11px] font-black uppercase tracking-wider">
+                          Pontos Positivos
+                        </span>
+                      </div>
+                      {reportData.positiveItems.length === 0 ? (
+                        <p className="text-xs text-emerald-900/70">Sem destaques registrados ainda.</p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {reportData.positiveItems.map((item, i) => (
+                            <li key={i} className="text-xs text-emerald-950 leading-snug">
+                              <strong className="block font-black">{item.title}</strong>
+                              <span className="text-emerald-900/80 font-medium">{item.detail}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2.5">
+                      <div className="flex items-center gap-1.5 text-amber-800">
+                        <span className="material-icons text-base">priority_high</span>
+                        <span className="text-[11px] font-black uppercase tracking-wider">
+                          O que Merece Atenção
+                        </span>
+                      </div>
+                      {reportData.attentionItems.length === 0 ? (
+                        <p className="text-xs text-amber-900/70">
+                          Nenhum ponto de atenção relevante neste período.
+                        </p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {reportData.attentionItems.map((item, i) => (
+                            <li key={i} className="text-xs text-amber-950 leading-snug">
+                              <strong className="block font-black">{item.title}</strong>
+                              <span className="text-amber-900/80 font-medium">{item.detail}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                   </div>
-                  {reportData.attentionItems.length === 0 ? (
-                    <p className="text-xs text-amber-900/70">
-                      Nenhum ponto de atenção relevante neste período.
-                    </p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {reportData.attentionItems.map((item, i) => (
-                        <li key={i} className="text-xs text-amber-950 leading-snug">
-                          <strong className="block font-black">{item.title}</strong>
-                          <span className="text-amber-900/80 font-medium">{item.detail}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
-            </section>
+                )}
+              </section>
+            )}
 
-            {/* 02 Presença nos Cultos */}
-            {includeAttendance && (
+            {/* Presença nos Cultos */}
+            {sections.includeAttendance && (
               <section className="space-y-3 pt-4 border-t border-slate-100">
                 <div className="flex items-center gap-2">
                   <span className="w-6 h-6 rounded-lg bg-slate-900 text-white text-[10px] font-black flex items-center justify-center">
-                    02
+                    {nextSecLabel()}
                   </span>
                   <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">
                     Presença nos Cultos
                   </h4>
                 </div>
 
-                {reportData.attendance.byMonth.length > 0 && (
+                {sections.includeVisitorsBreakdown && reportData.servicesWithAttendance > 0 && (
+                  <div className="bg-emerald-50/60 border border-emerald-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-black text-emerald-900 flex items-center gap-1.5">
+                      <span className="material-icons text-base">person_add</span>
+                      Alcance de Visitantes
+                    </span>
+                    <span className="font-semibold text-emerald-950 tabular-nums">
+                      <strong>{reportData.attendance.sumVisitors}</strong> no período · média{' '}
+                      <strong>{reportData.attendance.avgVisitors.toLocaleString('pt-BR')}</strong> por culto (
+                      <strong>{reportData.attendance.visitorPercent}%</strong> do público)
+                    </span>
+                  </div>
+                )}
+
+                {sections.includeAttendanceMonthly && reportData.attendance.byMonth.length > 0 && (
                   <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
                     <p className="text-[10px] font-black uppercase tracking-wider text-slate-500 mb-3">
                       Média de pessoas por mês
@@ -1081,12 +1305,12 @@ const PastoralReport: React.FC<Props> = ({
                   </div>
                 )}
 
-                {reportData.attendance.ebd && (
+                {sections.includeEbdBreakdown && reportData.attendance.ebd && (
                   <div className="bg-indigo-50/50 border border-indigo-100 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-black text-indigo-900">
                       EBD ({reportData.attendance.ebd.count} domingos)
                     </span>
-                    <span className="font-semibold text-indigo-950">
+                    <span className="font-semibold text-indigo-950 tabular-nums">
                       Média <strong>{reportData.attendance.ebd.avgTotal}</strong> · Adultos{' '}
                       <strong>{reportData.attendance.ebd.avgAdults}</strong> (
                       {reportData.attendance.ebd.adultsPercent}%) · Crianças/CIAS{' '}
@@ -1095,205 +1319,365 @@ const PastoralReport: React.FC<Props> = ({
                     </span>
                   </div>
                 )}
+
+                {sections.includeTopServices && reportData.attendance.topServices.length > 0 && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                      Maiores Públicos do Período
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {reportData.attendance.topServices.slice(0, 3).map((s, idx) => (
+                        <div
+                          key={`${s.date}-${idx}`}
+                          className="bg-white border border-slate-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-black text-slate-800 truncate">{s.description}</p>
+                            <p className="text-[10px] font-semibold text-slate-500 tabular-nums">
+                              {formatBrDate(s.date)}
+                            </p>
+                          </div>
+                          <span className="text-sm font-black text-indigo-700 tabular-nums shrink-0">
+                            {s.total}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </section>
             )}
 
-            {/* 03 Louvores e Coletâneas */}
-            {includePraises && (
+            {/* Dons Espirituais (seção independente!) */}
+            {sections.includeSpiritualGifts && reportData.spiritualGifts.informedCount > 0 && (
+              <section className="space-y-3 pt-4 border-t border-slate-100">
+                <div className="flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-lg bg-violet-700 text-white text-[10px] font-black flex items-center justify-center">
+                    {nextSecLabel()}
+                  </span>
+                  <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">
+                    Dons Espirituais
+                  </h4>
+                </div>
+
+                <div className="bg-violet-50/70 border border-violet-200 rounded-2xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-violet-950">
+                      Presentes em{' '}
+                      <strong className="tabular-nums">
+                        {reportData.spiritualGifts.withGiftsCount} de{' '}
+                        {reportData.spiritualGifts.informedCount} cultos informados (
+                        {reportData.spiritualGifts.percentWithGifts}%)
+                      </strong>
+                      {reportData.spiritualGifts.withGiftsCount > 0 && (
+                        <>
+                          {' '}
+                          · média de{' '}
+                          <strong className="tabular-nums">
+                            {reportData.spiritualGifts.avgGiftsWhenPresent.toLocaleString('pt-BR')}
+                          </strong>{' '}
+                          por culto com dons
+                        </>
+                      )}
+                      .
+                    </p>
+                    <span className="text-[11px] font-black text-violet-800 bg-white/90 border border-violet-200 px-2.5 py-0.5 rounded-full tabular-nums">
+                      {reportData.spiritualGifts.totalGiftsCount}{' '}
+                      {reportData.spiritualGifts.totalGiftsCount === 1 ? 'dom' : 'dons'} no período
+                    </span>
+                  </div>
+
+                  {reportData.spiritualGifts.byType.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {reportData.spiritualGifts.byType.map((st) => (
+                        <span
+                          key={st.key}
+                          className="text-[10px] font-bold text-violet-900 bg-white/90 border border-violet-200/80 px-2.5 py-1 rounded-lg tabular-nums"
+                        >
+                          {st.label}: {st.withGiftsCount}/{st.informedCount} ({st.totalGiftsCount}{' '}
+                          {st.totalGiftsCount === 1 ? 'dom' : 'dons'})
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {sections.includeSpiritualGiftsMonthly &&
+                    reportData.spiritualGifts.byMonth.length > 0 && (
+                      <div className="bg-white/90 border border-violet-200/80 rounded-xl p-3.5">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-violet-800 mb-2">
+                          Evolução Mensal de Dons (e média de presença)
+                        </p>
+                        <div className="flex items-end gap-2 h-24 pt-3 border-b border-violet-100 overflow-x-auto">
+                          {reportData.spiritualGifts.byMonth.map((m) => {
+                            const pct =
+                              m.totalGiftsCount > 0
+                                ? Math.max(12, Math.round((m.totalGiftsCount / maxGiftsMonthTotal) * 100))
+                                : 0;
+                            return (
+                              <div
+                                key={m.monthKey}
+                                className="flex-1 min-w-[38px] flex flex-col items-center justify-end h-full"
+                              >
+                                <span className="text-[10px] font-black text-violet-800 mb-0.5 tabular-nums">
+                                  {m.totalGiftsCount}
+                                </span>
+                                <div
+                                  className="w-full max-w-[32px] rounded-t-md bg-violet-600"
+                                  style={{ height: m.totalGiftsCount > 0 ? `${pct}%` : '3px' }}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <div className="flex gap-2 pt-1 overflow-x-auto">
+                          {reportData.spiritualGifts.byMonth.map((m) => (
+                            <div
+                              key={m.monthKey}
+                              className="flex-1 min-w-[38px] text-center leading-tight"
+                            >
+                              <span className="block text-[9px] font-black text-slate-600">
+                                {m.shortLabel}
+                              </span>
+                              <span className="block text-[8px] font-bold text-slate-400 tabular-nums">
+                                {m.avgAttendance !== null ? `pres. ${m.avgAttendance}` : `${m.percentWithGifts}%`}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                </div>
+              </section>
+            )}
+
+            {/* Louvores e Coletâneas */}
+            {sections.includePraises && anyPraiseSub && (
               <section className="space-y-3 pt-4 border-t border-slate-100">
                 <div className="flex items-center gap-2">
                   <span className="w-6 h-6 rounded-lg bg-slate-900 text-white text-[10px] font-black flex items-center justify-center">
-                    03
+                    {nextSecLabel()}
                   </span>
                   <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">
                     Louvores e Coletâneas
                   </h4>
                 </div>
 
-                {/* Repetição no Dia a Dia (sem Clamor e sem lista de hinos) */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3.5 shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-black text-slate-800">
-                        Repetição no Dia a Dia (sem hinos de Clamor)
-                      </p>
-                      <p className="text-[11px] font-medium text-slate-500">
-                        {rep.totalNonClamorExecutions} louvores cantados · {rep.distinctSongsPlayed} hinos diferentes · média de{' '}
-                        <strong className="text-slate-700">
-                          {rep.avgExecutionsPerSong.toLocaleString('pt-BR')}x por hino
-                        </strong>
-                      </p>
-                    </div>
-                    <span
-                      className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border ${repBadgeClasses}`}
-                    >
-                      {rep.label}
-                    </span>
-                  </div>
-
-                  <p className="text-[11px] text-slate-600 font-medium leading-relaxed">
-                    {rep.explanation}
-                  </p>
-
-                  {/* Barra de intervalo 30+ dias vs < 30 dias */}
-                  {rep.totalRepeatEpisodes > 0 && (
-                    <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
-                        <span className="text-emerald-700">
-                          Esperaram 30+ dias (saudável):{' '}
-                          <strong className="tabular-nums">{rep.over30Percent}%</strong>
-                        </span>
-                        {rep.avgDaysBetweenRepeats !== null && (
-                          <span className="text-slate-600">
-                            Intervalo médio:{' '}
-                            <strong className="text-slate-900 tabular-nums">
-                              {rep.avgDaysBetweenRepeats} dias
-                            </strong>
-                          </span>
-                        )}
-                        <span className="text-rose-700">
-                          Menos de 30 dias:{' '}
-                          <strong className="tabular-nums">{rep.under30Percent}%</strong>
-                        </span>
-                      </div>
-                      <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
-                        {rep.over30Percent > 0 && (
-                          <div
-                            className="h-full bg-emerald-500"
-                            style={{ width: `${rep.over30Percent}%` }}
-                          />
-                        )}
-                        {rep.under30Percent > 0 && (
-                          <div
-                            className="h-full bg-rose-500"
-                            style={{ width: `${rep.under30Percent}%` }}
-                          />
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* 5 faixas de frequência (1x, 2-4x, 5-7x, 8-11x, 12+x) */}
-                  {rep.distinctSongsPlayed > 0 && (
-                    <div className="space-y-2 pt-2 border-t border-slate-100">
-                      <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                        Distribuição dos hinos diferentes cantados (soma = 100%)
-                      </p>
-
-                      {/* Barra empilhada horizontal */}
-                      <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex">
-                        {rep.bands.map((b) => {
-                          const colorMap: Record<string, string> = {
-                            '1': '#0ea5e9',
-                            '2-4': '#10b981',
-                            '5-7': '#f59e0b',
-                            '8-11': '#f97316',
-                            '12+': '#e11d48',
-                          };
-                          if (b.count <= 0) return null;
-                          return (
-                            <div
-                              key={`bar-${b.key}`}
-                              style={{
-                                width: `${(b.count / rep.distinctSongsPlayed) * 100}%`,
-                                backgroundColor: colorMap[b.key] || '#64748b',
-                              }}
-                              title={`${b.label}: ${b.count} hinos (${b.percent}%)`}
-                            />
-                          );
-                        })}
-                      </div>
-
-                      {/* 5 cartões */}
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                        {rep.bands.map((b) => {
-                          const accentMap: Record<string, string> = {
-                            '1': 'border-l-sky-500',
-                            '2-4': 'border-l-emerald-500',
-                            '5-7': 'border-l-amber-500',
-                            '8-11': 'border-l-orange-500',
-                            '12+': 'border-l-rose-600',
-                          };
-                          return (
-                            <div
-                              key={b.key}
-                              className={`bg-slate-50 border border-slate-200 border-l-4 ${
-                                accentMap[b.key] || 'border-l-slate-400'
-                              } rounded-xl px-2.5 py-2`}
-                            >
-                              <p className="text-[10px] font-black text-slate-700 leading-none">
-                                {b.label}
-                              </p>
-                              <p className="text-base font-black text-slate-900 mt-1 tabular-nums leading-none">
-                                {b.percent.toLocaleString('pt-BR')}%
-                              </p>
-                              <p className="text-[10px] font-semibold text-slate-500 mt-1 leading-tight">
-                                {b.count} {b.count === 1 ? 'hino' : 'hinos'} · {b.desc}
-                              </p>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {rep.periodMonths < 9 && (
-                        <p className="text-[10px] italic text-slate-500 pt-0.5">
-                          Nota: as faixas seguem a referência anual (12 meses). Para este período (~
-                          {rep.periodMonths.toLocaleString('pt-BR')} meses), o selo geral já considera a duração.
+                {/* Repetição no Dia a Dia (sem Clamor) */}
+                {sections.includePraiseRepetition && (
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3.5 shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-black text-slate-800">
+                          Repetição no Dia a Dia (sem hinos de Clamor)
                         </p>
-                      )}
+                        <p className="text-[11px] font-medium text-slate-500">
+                          {rep.totalNonClamorExecutions} louvores cantados · {rep.distinctSongsPlayed} hinos diferentes · média de{' '}
+                          <strong className="text-slate-700">
+                            {rep.avgExecutionsPerSong.toLocaleString('pt-BR')}x por hino
+                          </strong>
+                        </p>
+                      </div>
+                      <span
+                        className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border ${repBadgeClasses}`}
+                      >
+                        {rep.label}
+                      </span>
                     </div>
-                  )}
-                </div>
 
-                {/* 3 Coletâneas separadas */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <CoverageCard
-                    title={`Principal ${primaryEdition} (s/ Clamor)`}
-                    subtitle="Hinos gerais da coletânea"
-                    group={reportData.praises.principalNoClamor}
-                    barColor="#4f46e5"
-                  />
-                  <CoverageCard
-                    title="Hinos de Clamor"
-                    subtitle="Cantados em todos os cultos"
-                    group={reportData.praises.clamor}
-                    barColor="#d97706"
-                  />
-                  <CoverageCard
-                    title="Coletânea CIAS"
-                    subtitle="Repertório de crianças/adolesc."
-                    group={reportData.praises.cias}
-                    barColor="#059669"
-                  />
-                </div>
+                    <p className="text-[11px] text-slate-600 font-medium leading-relaxed">
+                      {rep.explanation}
+                    </p>
 
-                {(reportData.praises.avulsosTotalExecutions > 0 ||
-                  reportData.praises.learning.total > 0) && (
-                  <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-bold text-slate-600">
-                    {reportData.praises.avulsosTotalExecutions > 0 && (
-                      <span className="bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl">
-                        Avulsos cantados: <strong className="text-slate-900">{reportData.praises.avulsosTotalExecutions}</strong>
-                      </span>
+                    {rep.totalRepeatEpisodes > 0 && (
+                      <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+                          <span className="text-emerald-700">
+                            Esperaram 30+ dias (saudável):{' '}
+                            <strong className="tabular-nums">{rep.over30Percent}%</strong>
+                          </span>
+                          {rep.avgDaysBetweenRepeats !== null && (
+                            <span className="text-slate-600">
+                              Intervalo médio:{' '}
+                              <strong className="text-slate-900 tabular-nums">
+                                {rep.avgDaysBetweenRepeats} dias
+                              </strong>
+                            </span>
+                          )}
+                          <span className="text-rose-700">
+                            Menos de 30 dias:{' '}
+                            <strong className="tabular-nums">{rep.under30Percent}%</strong>
+                          </span>
+                        </div>
+                        <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
+                          {rep.over30Percent > 0 && (
+                            <div
+                              className="h-full bg-emerald-500"
+                              style={{ width: `${rep.over30Percent}%` }}
+                            />
+                          )}
+                          {rep.under30Percent > 0 && (
+                            <div
+                              className="h-full bg-rose-500"
+                              style={{ width: `${rep.under30Percent}%` }}
+                            />
+                          )}
+                        </div>
+                      </div>
                     )}
-                    {reportData.praises.learning.total > 0 && (
-                      <span className="bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl">
-                        Em aprendizado:{' '}
-                        <strong className="text-slate-900">
-                          {reportData.praises.learning.learned}/{reportData.praises.learning.total} aprendidos
-                        </strong>
-                      </span>
+
+                    {rep.distinctSongsPlayed > 0 && (
+                      <div className="space-y-2 pt-2 border-t border-slate-100">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                          Distribuição dos hinos diferentes cantados (soma = 100%)
+                        </p>
+
+                        <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex">
+                          {rep.bands.map((b) => {
+                            const colorMap: Record<string, string> = {
+                              '1': '#0ea5e9',
+                              '2-4': '#10b981',
+                              '5-7': '#f59e0b',
+                              '8-11': '#f97316',
+                              '12+': '#e11d48',
+                            };
+                            if (b.count <= 0) return null;
+                            return (
+                              <div
+                                key={`bar-${b.key}`}
+                                style={{
+                                  width: `${(b.count / rep.distinctSongsPlayed) * 100}%`,
+                                  backgroundColor: colorMap[b.key] || '#64748b',
+                                }}
+                                title={`${b.label}: ${b.count} hinos (${b.percent}%)`}
+                              />
+                            );
+                          })}
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                          {rep.bands.map((b) => {
+                            const accentMap: Record<string, string> = {
+                              '1': 'border-l-sky-500',
+                              '2-4': 'border-l-emerald-500',
+                              '5-7': 'border-l-amber-500',
+                              '8-11': 'border-l-orange-500',
+                              '12+': 'border-l-rose-600',
+                            };
+                            return (
+                              <div
+                                key={b.key}
+                                className={`bg-slate-50 border border-slate-200 border-l-4 ${
+                                  accentMap[b.key] || 'border-l-slate-400'
+                                } rounded-xl px-2.5 py-2`}
+                              >
+                                <p className="text-[10px] font-black text-slate-700 leading-none">
+                                  {b.label}
+                                </p>
+                                <p className="text-base font-black text-slate-900 mt-1 tabular-nums leading-none">
+                                  {b.percent.toLocaleString('pt-BR')}%
+                                </p>
+                                <p className="text-[10px] font-semibold text-slate-500 mt-1 leading-tight">
+                                  {b.count} {b.count === 1 ? 'hino' : 'hinos'} · {b.desc}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {rep.periodMonths < 9 && (
+                          <p className="text-[10px] italic text-slate-500 pt-0.5">
+                            Nota: as faixas seguem a referência anual (12 meses). Para este período (~
+                            {rep.periodMonths.toLocaleString('pt-BR')} meses), o selo geral já considera a duração.
+                          </p>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
+
+                {/* 3 Coletâneas separadas */}
+                {sections.includePraiseCoverage && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <CoverageCard
+                      title={`Principal ${primaryEdition} (s/ Clamor)`}
+                      subtitle="Hinos gerais da coletânea"
+                      group={reportData.praises.principalNoClamor}
+                      barColor="#4f46e5"
+                    />
+                    <CoverageCard
+                      title="Hinos de Clamor"
+                      subtitle="Cantados em todos os cultos"
+                      group={reportData.praises.clamor}
+                      barColor="#d97706"
+                    />
+                    <CoverageCard
+                      title="Coletânea CIAS"
+                      subtitle="Repertório de crianças/adolesc."
+                      group={reportData.praises.cias}
+                      barColor="#059669"
+                    />
+                  </div>
+                )}
+
+                {/* Mais Cantados */}
+                {sections.includePraiseTopSongs && topSongsPreview.length > 0 && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                      Hinos Mais Cantados (Principal {primaryEdition} s/ Clamor)
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {topSongsPreview.map((song, idx) => (
+                        <div
+                          key={`${song.number}-${idx}`}
+                          className="bg-white border border-slate-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0 flex items-center gap-2">
+                            <span className="font-black text-indigo-700 tabular-nums shrink-0">
+                              #{song.number}
+                            </span>
+                            <span className="font-bold text-slate-800 truncate">{song.title}</span>
+                          </div>
+                          <span className="text-[11px] font-black text-slate-900 tabular-nums shrink-0">
+                            {song.count}x
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Avulsos e Aprendizado */}
+                {sections.includePraiseExtras &&
+                  (reportData.praises.avulsosTotalExecutions > 0 ||
+                    reportData.praises.learning.total > 0) && (
+                    <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-bold text-slate-600">
+                      {reportData.praises.avulsosTotalExecutions > 0 && (
+                        <span className="bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl tabular-nums">
+                          Avulsos cantados:{' '}
+                          <strong className="text-slate-900">
+                            {reportData.praises.avulsosTotalExecutions}
+                          </strong>
+                        </span>
+                      )}
+                      {reportData.praises.learning.total > 0 && (
+                        <span className="bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl tabular-nums">
+                          Em aprendizado:{' '}
+                          <strong className="text-slate-900">
+                            {reportData.praises.learning.learned}/{reportData.praises.learning.total} aprendidos
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                  )}
               </section>
             )}
 
-            {/* 04 Equipe e Escala */}
-            {includeWorkers && (
+            {/* Equipe e Escala */}
+            {sections.includeWorkers && (
               <section className="space-y-4 pt-4 border-t border-slate-100">
                 <div className="flex items-center gap-2">
                   <span className="w-6 h-6 rounded-lg bg-slate-900 text-white text-[10px] font-black flex items-center justify-center">
-                    04
+                    {nextSecLabel()}
                   </span>
                   <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">
                     Equipe e Escala
@@ -1315,144 +1699,174 @@ const PastoralReport: React.FC<Props> = ({
                       </div>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {reportData.workers.pastorRows.map((p) => (
-                        <div
-                          key={p.name}
-                          className="bg-white/90 border border-amber-200/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-xs font-black text-slate-900 truncate">{p.name}</p>
-                            <p className="text-[10px] font-semibold text-amber-800">
-                              Palavra: {p.word} · Louvor: {p.praise}
-                              {p.gate > 0 ? ` · Portão: ${p.gate}` : ''}
-                            </p>
+                      {reportData.workers.pastorRows.map((p) => {
+                        const pTotal = showProphetic
+                          ? p.total
+                          : p.gate + p.praise + p.word;
+                        return (
+                          <div
+                            key={p.name}
+                            className="bg-white/90 border border-amber-200/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-black text-slate-900 truncate">{p.name}</p>
+                              <p className="text-[10px] font-semibold text-amber-800">
+                                Palavra: {p.word} · Louvor: {p.praise}
+                                {p.gate > 0 ? ` · Portão: ${p.gate}` : ''}
+                                {showProphetic && p.propheticMeeting > 0
+                                  ? ` · Profético: ${p.propheticMeeting}`
+                                  : ''}
+                              </p>
+                            </div>
+                            <span className="text-sm font-black text-amber-900 tabular-nums shrink-0">
+                              {pTotal}x
+                            </span>
                           </div>
-                          <span className="text-sm font-black text-amber-900 tabular-nums shrink-0">
-                            {p.total}x
-                          </span>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}
 
                 {/* Origem da Palavra + Ritmo da Equipe */}
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-                  <div className="md:col-span-3 bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
-                    <p className="text-[11px] font-black uppercase tracking-wider text-slate-600">
-                      Origem da Palavra
-                    </p>
-                    <WordOriginDonut segments={wordSegments} total={wo.totalEligible} />
-                  </div>
+                {sections.includeWordOrigin && (
+                  <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+                    <div className="md:col-span-3 bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                      <p className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+                        Origem da Palavra
+                      </p>
+                      <WordOriginDonut segments={wordSegments} total={wo.totalEligible} />
+                    </div>
 
-                  <div className="md:col-span-2 bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col justify-between gap-3">
-                    <p className="text-[11px] font-black uppercase tracking-wider text-slate-600">
-                      Ritmo da Equipe
-                    </p>
-                    <div className="space-y-3">
-                      <div>
-                        <p className="text-2xl font-black text-slate-900 tabular-nums">
-                          {reportData.workers.activeTeamCount}
-                          <span className="text-sm font-bold text-slate-400">
-                            /{reportData.workers.totalTeamRegistered}
-                          </span>
-                        </p>
-                        <p className="text-[11px] font-semibold text-slate-500">
-                          participantes ativos no período
-                        </p>
-                      </div>
-                      <div className="pt-2 border-t border-slate-200 space-y-1 text-xs font-bold text-slate-700">
-                        <p>
-                          Média por integrante ativo:{' '}
-                          <strong className="text-slate-900">
-                            {reportData.workers.avgActsPerActiveMember} atuações
-                          </strong>
-                        </p>
-                        {reportData.workers.avgIntervalDays !== null && (
+                    <div className="md:col-span-2 bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col justify-between gap-3">
+                      <p className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+                        Ritmo da Equipe
+                      </p>
+                      <div className="space-y-3">
+                        <div>
+                          <p className="text-2xl font-black text-slate-900 tabular-nums">
+                            {effectiveActiveCount}
+                            <span className="text-sm font-bold text-slate-400">
+                              /{reportData.workers.totalTeamRegistered}
+                            </span>
+                          </p>
+                          <p className="text-[11px] font-semibold text-slate-500">
+                            participantes ativos no período
+                          </p>
+                        </div>
+                        <div className="pt-2 border-t border-slate-200 space-y-1 text-xs font-bold text-slate-700">
                           <p>
-                            Frequência média:{' '}
-                            <strong className="text-slate-900">
-                              1 atuação a cada {reportData.workers.avgIntervalDays} dias
+                            Média por integrante ativo:{' '}
+                            <strong className="text-slate-900 tabular-nums">
+                              {effectiveActiveCount > 0
+                                ? Math.round((effectiveTeamActs / effectiveActiveCount) * 10) / 10
+                                : 0}{' '}
+                              atuações
                             </strong>
                           </p>
-                        )}
+                          {reportData.workers.avgIntervalDays !== null && (
+                            <p>
+                              Frequência média:{' '}
+                              <strong className="text-slate-900">
+                                1 atuação a cada {reportData.workers.avgIntervalDays} dias
+                              </strong>
+                            </p>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
+                )}
 
                 {/* Rankings por Função */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {(
-                    [
-                      {
-                        title: 'Portão',
-                        color: ROLE_COLORS.gate,
-                        items: reportData.workers.rankingsByRole.gate,
-                      },
-                      {
-                        title: 'Louvor',
-                        color: ROLE_COLORS.praise,
-                        items: reportData.workers.rankingsByRole.praise,
-                      },
-                      {
-                        title: 'Palavra',
-                        color: ROLE_COLORS.word,
-                        items: reportData.workers.rankingsByRole.word,
-                      },
-                    ] as const
-                  ).map((col) => (
-                    <div
-                      key={col.title}
-                      className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2"
-                    >
-                      <div className="flex items-center gap-2 pb-1.5 border-b border-slate-100">
-                        <span
-                          className="w-2.5 h-2.5 rounded-sm"
-                          style={{ backgroundColor: col.color }}
-                        />
-                        <p className="text-xs font-black uppercase tracking-wider text-slate-800">
-                          Ranking · {col.title}
-                        </p>
-                      </div>
-                      {col.items.length === 0 ? (
-                        <p className="text-[11px] text-slate-400 font-medium py-2">
-                          Sem registros no período.
-                        </p>
-                      ) : (
-                        <div className="space-y-1.5">
-                          {col.items.slice(0, 6).map((item) => (
-                            <div
-                              key={`${col.title}-${item.name}`}
-                              className="flex items-center justify-between gap-2 text-[11px]"
-                            >
-                              <div className="min-w-0 flex items-center gap-1.5">
-                                <span className="font-black text-slate-400 w-4 tabular-nums">
-                                  {item.rank}.
-                                </span>
-                                <span className="font-bold text-slate-800 truncate">
-                                  {item.name}
-                                </span>
-                                <span className="text-[9px] font-bold text-slate-400 shrink-0">
-                                  ({item.roleLabel})
+                {sections.includeWorkerRankings && (
+                  <div
+                    className={`grid grid-cols-1 md:grid-cols-2 ${
+                      showProphetic && reportData.workers.totalPropheticActs > 0
+                        ? 'lg:grid-cols-4'
+                        : 'lg:grid-cols-3'
+                    } gap-3`}
+                  >
+                    {(
+                      [
+                        {
+                          title: 'Portão',
+                          color: ROLE_COLORS.gate,
+                          items: reportData.workers.rankingsByRole.gate,
+                        },
+                        {
+                          title: 'Louvor',
+                          color: ROLE_COLORS.praise,
+                          items: reportData.workers.rankingsByRole.praise,
+                        },
+                        {
+                          title: 'Palavra',
+                          color: ROLE_COLORS.word,
+                          items: reportData.workers.rankingsByRole.word,
+                        },
+                        ...(showProphetic && reportData.workers.totalPropheticActs > 0
+                          ? [
+                              {
+                                title: 'Culto Profético',
+                                color: ROLE_COLORS.propheticMeeting,
+                                items: reportData.workers.rankingsByRole.propheticMeeting,
+                              },
+                            ]
+                          : []),
+                      ]
+                    ).map((col) => (
+                      <div
+                        key={col.title}
+                        className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2"
+                      >
+                        <div className="flex items-center gap-2 pb-1.5 border-b border-slate-100">
+                          <span
+                            className="w-2.5 h-2.5 rounded-sm"
+                            style={{ backgroundColor: col.color }}
+                          />
+                          <p className="text-xs font-black uppercase tracking-wider text-slate-800">
+                            Ranking · {col.title}
+                          </p>
+                        </div>
+                        {col.items.length === 0 ? (
+                          <p className="text-[11px] text-slate-400 font-medium py-2">
+                            Sem registros no período.
+                          </p>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {col.items.slice(0, 6).map((item) => (
+                              <div
+                                key={`${col.title}-${item.name}`}
+                                className="flex items-center justify-between gap-2 text-[11px]"
+                              >
+                                <div className="min-w-0 flex items-center gap-1.5">
+                                  <span className="font-black text-slate-400 w-4 tabular-nums">
+                                    {item.rank}.
+                                  </span>
+                                  <span className="font-bold text-slate-800 truncate">
+                                    {item.name}
+                                  </span>
+                                  <span className="text-[9px] font-bold text-slate-400 shrink-0">
+                                    ({item.roleLabel})
+                                  </span>
+                                </div>
+                                <span className="font-black text-slate-900 shrink-0 tabular-nums">
+                                  {item.count}{' '}
+                                  <span className="text-slate-400 font-bold">
+                                    ({item.percentOfRole}%)
+                                  </span>
                                 </span>
                               </div>
-                              <span className="font-black text-slate-900 shrink-0 tabular-nums">
-                                {item.count}{' '}
-                                <span className="text-slate-400 font-bold">
-                                  ({item.percentOfRole}%)
-                                </span>
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {/* Mapa Visual por Dia e Função */}
-                {activeTeamRows.length > 0 && (
+                {sections.includeWorkerDayMap && effectiveActiveRows.length > 0 && (
                   <div className="space-y-2.5 pt-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -1485,25 +1899,38 @@ const PastoralReport: React.FC<Props> = ({
                           />
                           Palavra
                         </span>
+                        {showProphetic && reportData.workers.totalPropheticActs > 0 && (
+                          <span className="flex items-center gap-1">
+                            <span
+                              className="w-2.5 h-2.5 rounded-sm"
+                              style={{ backgroundColor: ROLE_COLORS.propheticMeeting }}
+                            />
+                            Profético
+                          </span>
+                        )}
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {activeTeamRows.map((worker) => (
-                        <StackedDayChartCard key={worker.name} worker={worker} />
+                      {effectiveActiveRows.map((worker) => (
+                        <StackedDayChartCard
+                          key={worker.name}
+                          worker={worker}
+                          showProphetic={showProphetic}
+                        />
                       ))}
                     </div>
                   </div>
                 )}
 
                 {/* Ficha Individual da Equipe */}
-                {includeWorkerProfiles && activeTeamRows.length > 0 && (
+                {sections.includeWorkerProfiles && effectiveActiveRows.length > 0 && (
                   <div className="space-y-2.5 pt-2">
                     <div className="flex items-center justify-between gap-2">
                       <h5 className="text-xs font-black uppercase tracking-wider text-slate-800">
                         Ficha Individual da Equipe
                       </h5>
-                      {activeTeamRows.length > 6 && (
+                      {effectiveActiveRows.length > 6 && (
                         <button
                           type="button"
                           onClick={() => setShowAllWorkersPreview((v) => !v)}
@@ -1511,14 +1938,17 @@ const PastoralReport: React.FC<Props> = ({
                         >
                           {showAllWorkersPreview
                             ? 'Mostrar menos'
-                            : `Ver todos (${activeTeamRows.length})`}
+                            : `Ver todos (${effectiveActiveRows.length})`}
                         </button>
                       )}
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {visibleProfileRows.map((w) => {
+                      {effectiveVisibleProfiles.map((w) => {
                         const roleMeta = getWorkerRoleMeta(w.role);
+                        const wTotal = showProphetic
+                          ? w.total
+                          : w.gate + w.praise + w.word;
                         return (
                           <div
                             key={`profile-${w.name}`}
@@ -1536,7 +1966,10 @@ const PastoralReport: React.FC<Props> = ({
                                 </span>
                               </div>
                               <span className="text-[10px] font-bold text-slate-500 tabular-nums">
-                                Portão: {w.gate} ({w.total > 0 ? Math.round((w.gate / w.total) * 100) : 0}%) · Louvor: {w.praise} ({w.total > 0 ? Math.round((w.praise / w.total) * 100) : 0}%) · Palavra: {w.word} ({w.total > 0 ? Math.round((w.word / w.total) * 100) : 0}%)
+                                Portão: {w.gate} ({wTotal > 0 ? Math.round((w.gate / wTotal) * 100) : 0}%) · Louvor: {w.praise} ({wTotal > 0 ? Math.round((w.praise / wTotal) * 100) : 0}%) · Palavra: {w.word} ({wTotal > 0 ? Math.round((w.word / wTotal) * 100) : 0}%)
+                                {showProphetic && w.propheticMeeting > 0
+                                  ? ` · Profético: ${w.propheticMeeting} (${wTotal > 0 ? Math.round((w.propheticMeeting / wTotal) * 100) : 0}%)`
+                                  : ''}
                               </span>
                             </div>
                             <div className="space-y-1 text-[11px] leading-snug text-slate-700 pt-1 border-t border-slate-200/80">
@@ -1563,11 +1996,16 @@ const PastoralReport: React.FC<Props> = ({
             )}
 
             {/* Textos Bíblicos (Opcional) */}
-            {includeScriptures && (
+            {sections.includeScriptures && (
               <section className="space-y-3 pt-4 border-t border-slate-100">
-                <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">
-                  Textos Bíblicos Mais Lidos
-                </h4>
+                <div className="flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-lg bg-slate-900 text-white text-[10px] font-black flex items-center justify-center">
+                    {nextSecLabel()}
+                  </span>
+                  <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">
+                    Textos Bíblicos Mais Lidos
+                  </h4>
+                </div>
                 {reportData.integrity.topBiblicalBooks.length === 0 ? (
                   <p className="text-xs text-slate-500">Nenhum texto bíblico registrado neste período.</p>
                 ) : (
@@ -1589,11 +2027,16 @@ const PastoralReport: React.FC<Props> = ({
             )}
 
             {/* Pendências de Registro */}
-            {includeIntegrity && (
+            {sections.includeIntegrity && (
               <section className="space-y-3 pt-4 border-t border-slate-100">
-                <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">
-                  Qualidade dos Registros
-                </h4>
+                <div className="flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-lg bg-slate-900 text-white text-[10px] font-black flex items-center justify-center">
+                    {nextSecLabel()}
+                  </span>
+                  <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">
+                    Qualidade dos Registros
+                  </h4>
+                </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
                   <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
                     <p className="text-[10px] font-bold uppercase text-slate-500">Presença</p>
@@ -1626,7 +2069,16 @@ const PastoralReport: React.FC<Props> = ({
                       {reportData.integrity.withWordCount}/{reportData.integrity.wordEligibleCount}
                     </p>
                   </div>
-                  {includeScriptures && (
+                  {showProphetic && reportData.integrity.withPropheticCount > 0 && (
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                      <p className="text-[10px] font-bold uppercase text-slate-500">Culto Profético</p>
+                      <p className="text-base font-black text-slate-900 mt-0.5 tabular-nums">
+                        {reportData.integrity.withPropheticCount}/
+                        {reportData.integrity.propheticEligibleCount}
+                      </p>
+                    </div>
+                  )}
+                  {sections.includeScriptures && (
                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
                       <p className="text-[10px] font-bold uppercase text-slate-500">Texto Bíblico</p>
                       <p className="text-base font-black text-slate-900 mt-0.5 tabular-nums">
@@ -1640,10 +2092,12 @@ const PastoralReport: React.FC<Props> = ({
             )}
 
             {/* Plano Prático para o Próximo Período */}
-            {reportData.actionPlan.length > 0 && (
+            {sections.includeActionPlan && reportData.actionPlan.length > 0 && (
               <section className="space-y-3 pt-4 border-t border-slate-100">
                 <div className="flex items-center gap-2">
-                  <span className="material-icons text-indigo-600 text-lg">checklist</span>
+                  <span className="w-6 h-6 rounded-lg bg-slate-900 text-white text-[10px] font-black flex items-center justify-center">
+                    {nextSecLabel()}
+                  </span>
                   <h4 className="text-sm font-black uppercase tracking-wider text-slate-800">
                     Plano Prático para o Próximo Período
                   </h4>
@@ -1665,7 +2119,25 @@ const PastoralReport: React.FC<Props> = ({
                 </div>
               </section>
             )}
+
+            {/* Indicador de anexo / observações */}
+            {(sections.includeServiceList || (sections.includeNotesAndSignatures && notes.trim())) && (
+              <div className="pt-4 border-t border-slate-100 flex flex-wrap gap-2 text-[11px] font-bold text-slate-600">
+                {sections.includeServiceList && (
+                  <span className="bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl">
+                    Anexo no PDF: Lista cronológica com {reportData.chronologicalServices.length} cultos
+                  </span>
+                )}
+                {sections.includeNotesAndSignatures && notes.trim() && (
+                  <span className="bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl">
+                    Observações e assinaturas incluídas no PDF
+                  </span>
+                )}
+              </div>
+            )}
           </div>
+            );
+          })()}
         </div>
       )}
     </div>

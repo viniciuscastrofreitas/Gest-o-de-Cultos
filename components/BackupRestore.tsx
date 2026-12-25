@@ -2,9 +2,12 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { ServiceRecord, PraiseLearningItem, WorkerRolesMap } from '../types';
 import { supabase, testSupabaseConnection } from '../supabase';
+import { generateUserManualPdf } from '../utils/userManualPdfGenerator';
+import { APP_VERSION, DEVELOPER_INFO } from '../utils/appInfo';
 
 interface Props {
   history: ServiceRecord[];
+  churchName?: string;
   customSongs: string[];
   learningList: PraiseLearningItem[];
   praiseCollection: string[];
@@ -22,10 +25,12 @@ interface Props {
   ) => void;
   onForceSync: () => Promise<boolean> | void;
   onGuaranteeLocalSave: () => Promise<boolean> | boolean;
+  onOpenWhatsNew?: () => void;
 }
 
 const BackupRestore: React.FC<Props> = ({
   history,
+  churchName,
   customSongs,
   learningList,
   praiseCollection,
@@ -36,11 +41,15 @@ const BackupRestore: React.FC<Props> = ({
   onRestore,
   onForceSync,
   onGuaranteeLocalSave,
+  onOpenWhatsNew,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [user, setUser] = useState<any>(null);
   const [lastSyncDate, setLastSyncDate] = useState<string | null>(null);
   const [isForcingSync, setIsForcingSync] = useState(false);
+  const [isGeneratingManual, setIsGeneratingManual] = useState(false);
+  const [manualFeedback, setManualFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [showManualPreview, setShowManualPreview] = useState(false);
   const [connStatus, setConnStatus] = useState<{ loading: boolean, status: 'ok' | 'error' | 'idle', message: string }>({
     loading: false,
     status: 'idle',
@@ -125,6 +134,31 @@ const BackupRestore: React.FC<Props> = ({
     reader.readAsText(file);
   };
 
+  const handleDownloadManual = () => {
+    setIsGeneratingManual(true);
+    setManualFeedback(null);
+    try {
+      const { doc, fileName } = generateUserManualPdf({
+        churchName,
+        totalServices: history.length,
+        totalSongs2018: praiseCollection.length,
+        totalSongs2027: praiseCollection2027?.length,
+      });
+      doc.save(fileName);
+      setManualFeedback({
+        type: 'success',
+        text: 'Manual em PDF baixado com sucesso! Pronto para ler, imprimir ou compartilhar com a equipe.',
+      });
+    } catch {
+      setManualFeedback({
+        type: 'error',
+        text: 'Não foi possível gerar o PDF do manual agora. Tente novamente.',
+      });
+    } finally {
+      setIsGeneratingManual(false);
+    }
+  };
+
   return (
     <div className="space-y-8 animate-fadeIn">
       <div className="section-header">
@@ -132,9 +166,9 @@ const BackupRestore: React.FC<Props> = ({
           <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg">
             <span className="material-icons text-xl">cloud_sync</span>
           </div>
-          <h2 className="text-2xl font-black text-white uppercase tracking-tighter">Nuvem e Backup</h2>
+          <h2 className="text-2xl font-black text-white uppercase tracking-tighter">Nuvem, Backup e Manual</h2>
         </div>
-        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Gerencie a segurança dos seus dados</p>
+        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Gerencie a segurança dos seus dados e baixe o guia completo</p>
       </div>
 
       <div className="card-main p-8 md:p-12">
@@ -315,6 +349,116 @@ const BackupRestore: React.FC<Props> = ({
         </div>
       </div>
 
+      {/* SEÇÃO: MANUAL DO USUÁRIO (PDF DIDÁTICO E DIAGRAMADO) */}
+      <div className="card-main p-8 md:p-10 border-2 border-indigo-500/20 bg-gradient-to-br from-white via-white to-indigo-50/40 shadow-2xl">
+        <div className="flex flex-col space-y-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="flex items-start gap-5">
+              <div className="w-16 h-16 bg-indigo-600 text-white rounded-3xl flex items-center justify-center shadow-lg shadow-indigo-600/30 shrink-0">
+                <span className="material-icons text-3xl">menu_book</span>
+              </div>
+              <div>
+                <span className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.3em] block mb-1">
+                  Guia Didático e Diagramado
+                </span>
+                <h3 className="text-xl font-black text-slate-900 uppercase tracking-tighter">
+                  Manual do Usuário (PDF)
+                </h3>
+                <p className="text-slate-500 text-xs font-semibold mt-1 leading-relaxed">
+                  Edição atualizada (v{APP_VERSION}) com passo a passo ilustrado, sumário com páginas reais, explicação de todas as 13 abas, Culto Profético, Dons Espirituais, regras da igreja e dúvidas frequentes.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+              <button
+                type="button"
+                disabled={isGeneratingManual}
+                onClick={handleDownloadManual}
+                className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 active:scale-95 text-white px-6 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/25"
+              >
+                <span className={`material-icons text-base ${isGeneratingManual ? 'animate-spin' : ''}`}>
+                  {isGeneratingManual ? 'sync' : 'picture_as_pdf'}
+                </span>
+                {isGeneratingManual ? 'Gerando PDF...' : 'Baixar Manual PDF'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowManualPreview((prev) => !prev)}
+                className="bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 px-5 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all flex items-center justify-center gap-2 border border-slate-200"
+              >
+                <span className="material-icons text-base">
+                  {showManualPreview ? 'expand_less' : 'visibility'}
+                </span>
+                {showManualPreview ? 'Ocultar Resumo' : 'Ver Sumário'}
+              </button>
+            </div>
+          </div>
+
+          {manualFeedback && (
+            <div
+              className={`rounded-2xl px-4 py-3 text-xs font-bold flex items-center gap-2 border ${
+                manualFeedback.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              }`}
+            >
+              <span className="material-icons text-sm">
+                {manualFeedback.type === 'success' ? 'check_circle' : 'error'}
+              </span>
+              <span>{manualFeedback.text}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-4 border-t border-slate-100">
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+              <span className="text-[9px] font-black text-indigo-500 uppercase tracking-widest block">Capítulos</span>
+              <span className="text-slate-900 font-black text-sm mt-0.5 block">6 Seções</span>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+              <span className="text-[9px] font-black text-emerald-600 uppercase tracking-widest block">Cobertura</span>
+              <span className="text-slate-900 font-black text-sm mt-0.5 block">Todas as 13 Abas</span>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+              <span className="text-[9px] font-black text-amber-600 uppercase tracking-widest block">Visual</span>
+              <span className="text-slate-900 font-black text-sm mt-0.5 block">Diagramas e Tabelas</span>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+              <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest block">Formato</span>
+              <span className="text-slate-900 font-black text-sm mt-0.5 block">A4 p/ Imprimir/Zap</span>
+            </div>
+          </div>
+
+          {showManualPreview && (
+            <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-3 animate-fadeIn">
+              <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-[0.2em]">
+                Conteúdo incluído no PDF
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-700">
+                {[
+                  { n: '01', t: 'O que é o App e Como Funciona', d: 'Diagrama Offline + Nuvem, status do topo e seletor de ano.' },
+                  { n: '02', t: 'Instalação (PWA)', d: 'Passo a passo ilustrado para Android, iPhone/iPad e computador.' },
+                  { n: '03', t: 'Mapa Rápido das 13 Abas', d: 'Tabela de consulta e exemplo de rotina semanal e mensal.' },
+                  { n: '04', t: 'Guia Detalhado (Abas 1 a 13)', d: 'Culto Profético, Dons Espirituais, relatórios, escalas e dicas.' },
+                  { n: '05', t: 'Regras Padrão da Igreja', d: 'Alpendre, Quarta, Segunda, EBD, Culto Profético, Dons e Clamor.' },
+                  { n: '06', t: 'Dúvidas Frequentes', d: 'Offline, multi-aparelho, novidades, cache e backup externo.' },
+                ].map((ch) => (
+                  <div key={ch.n} className="bg-white border border-slate-200/80 rounded-xl p-3 flex items-start gap-3">
+                    <span className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 font-black text-[10px] flex items-center justify-center shrink-0">
+                      {ch.n}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-black text-slate-900 text-[11px] leading-snug">{ch.t}</p>
+                      <p className="text-slate-500 text-[10px] mt-0.5 leading-snug">{ch.d}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Forçar Atualização e Limpar Cache */}
       <div className="card-main p-8 bg-gradient-to-r from-slate-900 to-indigo-950 text-white border-0 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="flex items-center gap-4">
@@ -344,6 +488,60 @@ const BackupRestore: React.FC<Props> = ({
           <span className="material-icons text-sm">autorenew</span>
           Forçar Atualização
         </button>
+      </div>
+
+      {/* Créditos do Desenvolvedor, Versão e Contato */}
+      <div className="card-main p-6 md:p-8 border border-slate-200 bg-white">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 border border-indigo-100">
+              <span className="material-icons text-2xl">verified</span>
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2 mb-1">
+                <span className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.25em]">Sobre o Aplicativo</span>
+                <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[9px] font-black uppercase tracking-wider">
+                  v{APP_VERSION}
+                </span>
+              </div>
+              <h4 className="font-black text-slate-900 text-base uppercase tracking-tight">
+                Desenvolvido por {DEVELOPER_INFO.name}
+              </h4>
+              <p className="text-slate-500 text-xs mt-1">
+                Dúvidas, sugestões ou suporte técnico? Entre em contato pelos canais abaixo.
+              </p>
+              <div className="flex flex-wrap gap-3 mt-3">
+                <a
+                  href={`mailto:${DEVELOPER_INFO.email}`}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 border border-slate-200 rounded-xl px-3 py-1.5 transition-colors"
+                >
+                  <span className="material-icons text-sm text-indigo-500">mail</span>
+                  {DEVELOPER_INFO.email}
+                </a>
+                <a
+                  href={DEVELOPER_INFO.whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 rounded-xl px-3 py-1.5 transition-colors"
+                >
+                  <span className="material-icons text-sm text-emerald-500">chat</span>
+                  {DEVELOPER_INFO.phoneDisplay}
+                </a>
+              </div>
+            </div>
+          </div>
+
+          {onOpenWhatsNew && (
+            <button
+              type="button"
+              onClick={onOpenWhatsNew}
+              className="w-full md:w-auto px-5 py-3.5 bg-slate-900 hover:bg-indigo-600 active:scale-95 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all shadow-md shrink-0 flex items-center justify-center gap-2"
+            >
+              <span className="material-icons text-sm text-amber-400">new_releases</span>
+              Ver novidades
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

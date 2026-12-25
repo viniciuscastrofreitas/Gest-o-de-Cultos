@@ -35,7 +35,8 @@ const recordContentMatches = (a: ServiceRecord, b: ServiceRecord): boolean => {
     JSON.stringify(a.songs) === JSON.stringify(b.songs) &&
     JSON.stringify(a.songEntries || []) === JSON.stringify(b.songEntries || []) &&
     JSON.stringify(a.roles) === JSON.stringify(b.roles) &&
-    JSON.stringify(a.attendance || {}) === JSON.stringify(b.attendance || {})
+    JSON.stringify(a.attendance || {}) === JSON.stringify(b.attendance || {}) &&
+    JSON.stringify(a.spiritualGifts || {}) === JSON.stringify(b.spiritualGifts || {})
   );
 };
 

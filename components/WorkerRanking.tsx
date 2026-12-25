@@ -10,9 +10,9 @@ const WorkerRanking: React.FC<Props> = ({ history, workers, workerRoles, yearSco
   const [modalData, setModalData] = useState<{ worker: string, role: string, events: WorkerEvent[] } | null>(null);
 
   const stats = useMemo(() => {
-    const data: Record<string, { gate: WorkerEvent[], praise: WorkerEvent[], word: WorkerEvent[], total: number }> = {};
+    const data: Record<string, { gate: WorkerEvent[], praise: WorkerEvent[], word: WorkerEvent[], propheticMeeting: WorkerEvent[], total: number }> = {};
     const officialWorkers = workers.filter(name => !['VISITANTE', 'TRANSMISSÃO'].includes(name));
-    officialWorkers.forEach(name => { data[name] = { gate: [], praise: [], word: [], total: 0 }; });
+    officialWorkers.forEach(name => { data[name] = { gate: [], praise: [], word: [], propheticMeeting: [], total: 0 }; });
 
     history.forEach(r => {
       const eventBase = { date: r.date, description: r.description };
@@ -31,13 +31,17 @@ const WorkerRanking: React.FC<Props> = ({ history, workers, workerRoles, yearSco
 
       if (r.roles.praise && data[r.roles.praise]) data[r.roles.praise].praise.push({ ...eventBase });
       if (r.roles.word && data[r.roles.word]) data[r.roles.word].word.push({ ...eventBase });
+      if (r.roles.propheticMeeting && r.description !== 'EBD' && data[r.roles.propheticMeeting]) {
+        data[r.roles.propheticMeeting].propheticMeeting.push({ ...eventBase });
+      }
     });
 
     Object.keys(data).forEach(name => {
-      data[name].total = data[name].gate.length + data[name].praise.length + data[name].word.length;
+      data[name].total = data[name].gate.length + data[name].praise.length + data[name].word.length + data[name].propheticMeeting.length;
       data[name].gate.sort((a, b) => b.date.localeCompare(a.date));
       data[name].praise.sort((a, b) => b.date.localeCompare(a.date));
       data[name].word.sort((a, b) => b.date.localeCompare(a.date));
+      data[name].propheticMeeting.sort((a, b) => b.date.localeCompare(a.date));
     });
 
     return Object.entries(data).map(([name, val]) => ({ name, ...val })).sort((a, b) => b.total - a.total);
@@ -83,10 +87,11 @@ const WorkerRanking: React.FC<Props> = ({ history, workers, workerRoles, yearSco
                   {worker.total} ATOS
                 </div>
               </div>
-              <div className="p-5 md:p-6 grid grid-cols-3 gap-3 md:gap-5">
+              <div className="p-5 md:p-6 grid grid-cols-2 sm:grid-cols-4 gap-3 md:gap-4">
                 <StatBox label="Portão" count={worker.gate.length} icon="door_front" onClick={() => setModalData({ worker: worker.name, role: 'Portão', events: worker.gate })} />
                 <StatBox label="Louvor" count={worker.praise.length} icon="music_note" onClick={() => setModalData({ worker: worker.name, role: 'Louvor', events: worker.praise })} />
                 <StatBox label="Palavra" count={worker.word.length} icon="record_voice_over" onClick={() => setModalData({ worker: worker.name, role: 'Palavra', events: worker.word })} />
+                <StatBox label="Profético" count={worker.propheticMeeting.length} icon="forum" onClick={() => setModalData({ worker: worker.name, role: 'Culto Profético', events: worker.propheticMeeting })} />
               </div>
             </div>
             );

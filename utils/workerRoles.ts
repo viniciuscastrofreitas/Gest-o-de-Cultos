@@ -81,8 +81,9 @@ export const getWorkerRoleMeta = (role: WorkerRole): WorkerRoleOption => {
  */
 export const isServiceTypeEligibleForRole = (
   serviceTypeKey: string,
-  role: 'gate' | 'praise' | 'word'
+  role: 'gate' | 'praise' | 'word' | 'propheticMeeting'
 ): boolean => {
+  if (role === 'propheticMeeting') return serviceTypeKey !== 'ebd';
   if (role === 'gate') return true;
   if (serviceTypeKey === 'quarta') return false;
   if (serviceTypeKey === 'segunda' && role === 'word') return false;

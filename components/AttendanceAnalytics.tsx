@@ -66,7 +66,8 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
   const [searchTerm, setSearchTerm] = useState('');
   const [importNotification, setImportNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [isImporting, setIsImporting] = useState(false);
-  const [activeView, setActiveView] = useState<'overview' | 'table'>('overview');
+  const [activeView, setActiveView] = useState<'overview' | 'gifts' | 'table'>('overview');
+  const [giftsChartMetric, setGiftsChartMetric] = useState<'total' | 'percent'>('total');
   
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -260,6 +261,152 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
     };
   }, [validDataList]);
 
+  // Estatísticas de Dons Espirituais (reaproveita os mesmos filtros de ano, período, tipo e busca)
+  const giftsStats = useMemo(() => {
+    const MONTH_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const MONTH_FULL = [
+      'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+      'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+    ];
+
+    const getTypeInfo = (item: AttendanceCalculated) => {
+      const desc = item.record.description.toUpperCase();
+      if (item.isEBD) return { key: 'ebd', label: 'Escola Bíblica (EBD)' };
+      if (desc.includes('DOM') || desc.includes('DOMINGO')) return { key: 'domingoNoite', label: 'Domingo à Noite' };
+      if (desc.includes('SEGUNDA') || desc.includes('GLORIFICAÇÃO')) return { key: 'segunda', label: 'Segunda (Glorificação)' };
+      if (desc.includes('QUARTA') || desc.includes('SENHORAS')) return { key: 'quarta', label: 'Quarta (Senhoras)' };
+      if (desc.includes('QUINTA') || desc.includes('ORAÇÃO')) return { key: 'quinta', label: 'Quinta (Oração)' };
+      return { key: 'outros', label: 'Outros Cultos' };
+    };
+
+    let informedCount = 0;
+    let withGiftsCount = 0;
+    let totalGiftsCount = 0;
+    const byTypeMap = new Map<
+      string,
+      { key: string; label: string; informedCount: number; withGiftsCount: number; totalGiftsCount: number }
+    >();
+    const byMonthMap = new Map<
+      string,
+      {
+        monthKey: string;
+        shortLabel: string;
+        fullLabel: string;
+        informedCount: number;
+        withGiftsCount: number;
+        totalGiftsCount: number;
+        attSum: number;
+        attCount: number;
+      }
+    >();
+    const recordsWithGifts: { record: ServiceRecord; count: number; grandTotal: number; hasAtt: boolean }[] = [];
+
+    filteredList.forEach(item => {
+      const dateStr = item.record.date || '';
+      const monthKey = dateStr.length >= 7 ? dateStr.slice(0, 7) : '';
+      let mEntry = monthKey ? byMonthMap.get(monthKey) : undefined;
+      if (monthKey && !mEntry) {
+        const [yStr, mStr] = monthKey.split('-');
+        const mIdx = Math.max(0, Math.min(11, (parseInt(mStr, 10) || 1) - 1));
+        mEntry = {
+          monthKey,
+          shortLabel: `${MONTH_SHORT[mIdx]}/${yStr.slice(2)}`,
+          fullLabel: `${MONTH_FULL[mIdx]}/${yStr}`,
+          informedCount: 0,
+          withGiftsCount: 0,
+          totalGiftsCount: 0,
+          attSum: 0,
+          attCount: 0,
+        };
+        byMonthMap.set(monthKey, mEntry);
+      }
+
+      if (item.hasData && mEntry) {
+        mEntry.attSum += item.grandTotal;
+        mEntry.attCount++;
+      }
+
+      const sg = item.record.spiritualGifts;
+      if (sg?.hasGifts === undefined) return;
+
+      informedCount++;
+      const tInfo = getTypeInfo(item);
+      const tEntry = byTypeMap.get(tInfo.key) || {
+        key: tInfo.key,
+        label: tInfo.label,
+        informedCount: 0,
+        withGiftsCount: 0,
+        totalGiftsCount: 0,
+      };
+      tEntry.informedCount++;
+      if (mEntry) mEntry.informedCount++;
+
+      if (sg.hasGifts === true) {
+        const gCount = Math.max(0, Number(sg.count) || 0);
+        withGiftsCount++;
+        totalGiftsCount += gCount;
+        tEntry.withGiftsCount++;
+        tEntry.totalGiftsCount += gCount;
+        if (mEntry) {
+          mEntry.withGiftsCount++;
+          mEntry.totalGiftsCount += gCount;
+        }
+        recordsWithGifts.push({
+          record: item.record,
+          count: gCount,
+          grandTotal: item.grandTotal,
+          hasAtt: item.hasData,
+        });
+      }
+      byTypeMap.set(tInfo.key, tEntry);
+    });
+
+    const withoutGiftsCount = informedCount - withGiftsCount;
+    const percentWithGifts = informedCount > 0 ? Math.round((withGiftsCount / informedCount) * 100) : 0;
+    const avgGiftsWhenPresent =
+      withGiftsCount > 0 ? Math.round((totalGiftsCount / withGiftsCount) * 10) / 10 : 0;
+    const avgGiftsPerInformedService =
+      informedCount > 0 ? Math.round((totalGiftsCount / informedCount) * 10) / 10 : 0;
+
+    const byType = Array.from(byTypeMap.values())
+      .map(t => ({
+        ...t,
+        percentWithGifts: t.informedCount > 0 ? Math.round((t.withGiftsCount / t.informedCount) * 100) : 0,
+        avgGiftsWhenPresent:
+          t.withGiftsCount > 0 ? Math.round((t.totalGiftsCount / t.withGiftsCount) * 10) / 10 : 0,
+      }))
+      .sort((a, b) => b.totalGiftsCount - a.totalGiftsCount || b.withGiftsCount - a.withGiftsCount);
+
+    const byMonth = Array.from(byMonthMap.values())
+      .filter(m => m.informedCount > 0)
+      .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+      .map(m => ({
+        monthKey: m.monthKey,
+        shortLabel: m.shortLabel,
+        fullLabel: m.fullLabel,
+        informedCount: m.informedCount,
+        withGiftsCount: m.withGiftsCount,
+        percentWithGifts: m.informedCount > 0 ? Math.round((m.withGiftsCount / m.informedCount) * 100) : 0,
+        totalGiftsCount: m.totalGiftsCount,
+        avgAttendance: m.attCount > 0 ? Math.round(m.attSum / m.attCount) : null,
+      }));
+
+    recordsWithGifts.sort((a, b) => b.record.date.localeCompare(a.record.date));
+
+    return {
+      informedCount,
+      withGiftsCount,
+      withoutGiftsCount,
+      percentWithGifts,
+      totalGiftsCount,
+      avgGiftsWhenPresent,
+      avgGiftsPerInformedService,
+      byType,
+      byMonth,
+      recordsWithGifts,
+    };
+  }, [filteredList]);
+
   // Gerar e baixar Planilha Modelo Excel (.xlsx)
   const handleDownloadTemplate = () => {
     try {
@@ -276,6 +423,8 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           "Visitantes CIAS (EBD)": 4,
           "Membros (Culto Regular)": "",
           "Visitantes (Culto Regular)": "",
+          "Teve Dons? (SIM/NÃO)": "SIM",
+          "Qtd. Dons": 2,
           "Observações": "Exemplo de preenchimento para EBD"
         },
         {
@@ -287,6 +436,8 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           "Visitantes CIAS (EBD)": "",
           "Membros (Culto Regular)": 95,
           "Visitantes (Culto Regular)": 14,
+          "Teve Dons? (SIM/NÃO)": "SIM",
+          "Qtd. Dons": 3,
           "Observações": "Exemplo de Domingo à noite"
         },
         {
@@ -298,6 +449,8 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           "Visitantes CIAS (EBD)": "",
           "Membros (Culto Regular)": 60,
           "Visitantes (Culto Regular)": 4,
+          "Teve Dons? (SIM/NÃO)": "NÃO",
+          "Qtd. Dons": 0,
           "Observações": "Culto de Glorificação / Doutrina"
         },
         {
@@ -309,7 +462,9 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           "Visitantes CIAS (EBD)": "",
           "Membros (Culto Regular)": 52,
           "Visitantes (Culto Regular)": 6,
-          "Observações": "Culto de Senhoras"
+          "Teve Dons? (SIM/NÃO)": "",
+          "Qtd. Dons": "",
+          "Observações": "Culto de Senhoras (dons opcionais)"
         },
         {
           "Data (AAAA-MM-DD)": "2026-03-05",
@@ -320,6 +475,8 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           "Visitantes CIAS (EBD)": "",
           "Membros (Culto Regular)": 58,
           "Visitantes (Culto Regular)": 5,
+          "Teve Dons? (SIM/NÃO)": "",
+          "Qtd. Dons": "",
           "Observações": "Culto de Oração"
         }
       ];
@@ -336,26 +493,29 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
         { wch: 24 }, // Visitantes CIAS EBD
         { wch: 24 }, // Membros Culto Regular
         { wch: 24 }, // Visitantes Culto Regular
+        { wch: 22 }, // Teve Dons?
+        { wch: 12 }, // Qtd. Dons
         { wch: 35 }, // Observações
       ];
 
-      XLSX.utils.book_append_sheet(wb, ws, "Frequência de Cultos");
+      XLSX.utils.book_append_sheet(wb, ws, "Frequência e Dons");
 
       // Aba 2: Instruções de preenchimento
       const instructions = [
-        { "Instrução": "COMO PREENCHER A PLANILHA DE FREQUÊNCIA" },
+        { "Instrução": "COMO PREENCHER A PLANILHA DE FREQUÊNCIA E DONS" },
         { "Instrução": "1. Data: Digite no formato AAAA-MM-DD (ex: 2026-03-01) ou DD/MM/AAAA (ex: 01/03/2026)." },
         { "Instrução": "2. Tipo do Culto: Use 'EBD', 'DOMINGO' (ou DOM), 'SEGUNDA-FEIRA', 'TERÇA-FEIRA', 'QUARTA-FEIRA', 'QUINTA-FEIRA', 'SEXTA-FEIRA' ou 'SÁBADO'." },
         { "Instrução": "3. Para EBD: Preencha as colunas de Membros e Visitantes divididos entre Adultos e CIAS (Crianças, Intermediários e Adolescentes)." },
         { "Instrução": "4. Para os demais cultos: Preencha apenas as colunas 'Membros (Culto Regular)' e 'Visitantes (Culto Regular)'." },
         { "Instrução": "5. Atualização inteligente: Se a data e o tipo já existirem no aplicativo, a presença será atualizada sem apagar os hinos e obreiros existentes!" },
         { "Instrução": "6. Novos cultos: Se o culto ainda não estiver cadastrado, o sistema criará o registro para manter o histórico completo." },
+        { "Instrução": "7. Dons Espirituais (opcional): Em 'Teve Dons? (SIM/NÃO)' informe SIM ou NÃO e em 'Qtd. Dons' a quantidade. Se deixar em branco, o registro salvo no app será preservado." },
       ];
       const wsInstructions = XLSX.utils.json_to_sheet(instructions);
-      wsInstructions['!cols'] = [{ wch: 90 }];
+      wsInstructions['!cols'] = [{ wch: 95 }];
       XLSX.utils.book_append_sheet(wb, wsInstructions, "Instruções");
 
-      XLSX.writeFile(wb, "modelo_frequencia_cultos.xlsx");
+      XLSX.writeFile(wb, "modelo_frequencia_e_dons.xlsx");
       setImportNotification({ type: 'success', message: 'Planilha modelo baixada com sucesso! Preencha e importe quando desejar.' });
     } catch (err) {
       console.error(err);
@@ -368,6 +528,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
     try {
       const dataToExport = calculatedList.map(c => c.record).map(r => {
         const att = r.attendance || {};
+        const sg = r.spiritualGifts;
         const isEBD = r.description.toUpperCase().includes('EBD');
         const calculated = calculateAttendance(r);
         return {
@@ -381,6 +542,8 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           "Total Membros": calculated.members,
           "Total Visitantes": calculated.visitors,
           "Público Total": calculated.grandTotal,
+          "Teve Dons?": sg?.hasGifts === true ? "SIM" : sg?.hasGifts === false ? "NÃO" : "",
+          "Qtd. Dons": sg?.hasGifts === true ? (sg.count ?? 0) : sg?.hasGifts === false ? 0 : "",
           "Louvores Cantados": r.songs.join('; '),
           "Palavra / Texto": `${r.roles.word || ''} - ${r.roles.scripture || ''}`.trim(),
         };
@@ -392,11 +555,12 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
         { wch: 12 }, { wch: 20 }, { wch: 10 },
         { wch: 20 }, { wch: 20 }, { wch: 22 }, { wch: 22 },
         { wch: 14 }, { wch: 14 }, { wch: 14 },
+        { wch: 13 }, { wch: 11 },
         { wch: 45 }, { wch: 30 }
       ];
-      XLSX.utils.book_append_sheet(wb, ws, "Histórico de Presença");
-      XLSX.writeFile(wb, `relatorio_frequencia_${new Date().toISOString().slice(0, 10)}.xlsx`);
-      setImportNotification({ type: 'success', message: 'Histórico de frequência exportado com sucesso!' });
+      XLSX.utils.book_append_sheet(wb, ws, "Frequência e Dons");
+      XLSX.writeFile(wb, `relatorio_frequencia_e_dons_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      setImportNotification({ type: 'success', message: 'Histórico de frequência e dons exportado com sucesso!' });
     } catch (err) {
       console.error(err);
       setImportNotification({ type: 'error', message: 'Erro ao exportar dados.' });
@@ -480,6 +644,29 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           const regMembers = parseNum(row['Membros (Culto Regular)'] || row['Membros'] || row['MEMBROS'] || row['Total Membros']);
           const regVisitors = parseNum(row['Visitantes (Culto Regular)'] || row['Visitantes'] || row['VISITANTES'] || row['Total Visitantes']);
 
+          // Parse opcional de Dons Espirituais (se vier em branco, preserva o dado existente)
+          const rawHasGifts = String(
+            row['Teve Dons? (SIM/NÃO)'] ??
+            row['Teve Dons?'] ??
+            row['Teve Dons'] ??
+            row['Dons'] ??
+            ''
+          ).trim().toUpperCase();
+          const rawGiftsCount =
+            row['Qtd. Dons'] ??
+            row['Quantidade de Dons'] ??
+            row['Qtd Dons'] ??
+            '';
+          let parsedGifts: ServiceRecord['spiritualGifts'] | undefined = undefined;
+          if (rawHasGifts === 'SIM' || rawHasGifts === 'S' || rawHasGifts === 'TRUE' || rawHasGifts === 'YES') {
+            parsedGifts = { hasGifts: true, count: parseNum(rawGiftsCount) };
+          } else if (rawHasGifts === 'NÃO' || rawHasGifts === 'NAO' || rawHasGifts === 'N' || rawHasGifts === 'FALSE' || rawHasGifts === 'NO') {
+            parsedGifts = { hasGifts: false };
+          } else if (String(rawGiftsCount).trim() !== '') {
+            const c = parseNum(rawGiftsCount);
+            parsedGifts = c > 0 ? { hasGifts: true, count: c } : { hasGifts: false };
+          }
+
           const newAttendance: ServiceAttendance = isEBD ? {
             ebdMembersAdult: ebdMemAdult,
             ebdMembersCias: ebdMemCias,
@@ -501,13 +688,14 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           });
 
           if (existingIndex >= 0) {
-            // Atualiza a presença do culto existente preservando hinos e obreiros
+            // Atualiza a presença (e dons, se informado) preservando hinos e obreiros
             historyCopy[existingIndex] = {
               ...historyCopy[existingIndex],
               attendance: {
                 ...historyCopy[existingIndex].attendance,
                 ...newAttendance
-              }
+              },
+              ...(parsedGifts !== undefined ? { spiritualGifts: parsedGifts } : {}),
             };
             updatedCount++;
           } else {
@@ -518,7 +706,8 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
               description: isEBD ? 'EBD' : description,
               songs: [],
               roles: { gate: '', praise: '', word: '', scripture: '' },
-              attendance: newAttendance
+              attendance: newAttendance,
+              ...(parsedGifts !== undefined ? { spiritualGifts: parsedGifts } : {}),
             });
             createdCount++;
           }
@@ -557,10 +746,10 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
         <div>
           <h2 className="text-2xl font-black text-white flex items-center gap-3 tracking-tight">
             <span className="material-icons text-indigo-400 text-3xl">insights</span>
-            Análise de Frequência
+            Frequência e Dons
           </h2>
           <p className="text-[10px] text-slate-400 font-black mt-1 uppercase tracking-[0.2em]">
-            Controle de presença, médias de culto e alcance evangelístico
+            Presença nos cultos, dons espirituais e alcance evangelístico
           </p>
         </div>
 
@@ -670,11 +859,11 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
             ))}
           </div>
 
-          {/* Alternador de Visualização (Visão Geral vs Tabela) */}
-          <div className="flex items-center bg-white/5 p-1 rounded-2xl border border-white/5 self-end lg:self-auto">
+          {/* Alternador de Visualização (Visão Geral / Dons Espirituais / Tabela) */}
+          <div className="flex items-center bg-white/5 p-1 rounded-2xl border border-white/5 self-end lg:self-auto overflow-x-auto max-w-full">
             <button
               onClick={() => setActiveView('overview')}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 ${
                 activeView === 'overview'
                   ? 'bg-indigo-600 text-white shadow-md'
                   : 'text-slate-400 hover:text-white'
@@ -684,8 +873,19 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
               <span>Visão Geral</span>
             </button>
             <button
+              onClick={() => setActiveView('gifts')}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 ${
+                activeView === 'gifts'
+                  ? 'bg-violet-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <span className="material-icons text-xs">auto_awesome</span>
+              <span>Dons Espirituais</span>
+            </button>
+            <button
               onClick={() => setActiveView('table')}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 ${
                 activeView === 'table'
                   ? 'bg-indigo-600 text-white shadow-md'
                   : 'text-slate-400 hover:text-white'
@@ -736,7 +936,8 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
         </div>
       </div>
 
-      {/* Cards de KPIs / Indicadores Principais */}
+      {/* Cards de KPIs de Presença (exibidos na Visão Geral e Lista Detalhada) */}
+      {activeView !== 'gifts' && (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Média por Culto */}
         <div className="bg-[#1e293b] p-6 rounded-3xl border border-white/5 shadow-xl relative overflow-hidden group">
@@ -746,7 +947,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
               <span className="material-icons text-base">groups</span>
             </div>
           </div>
-          <div className="text-3xl font-black text-white tracking-tight">
+          <div className="text-3xl font-black text-white tracking-tight tabular-nums">
             {stats.avgAttendance}
           </div>
           <p className="text-[9px] font-bold text-slate-400 mt-2">
@@ -762,7 +963,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
               <span className="material-icons text-base">person_add</span>
             </div>
           </div>
-          <div className="text-2xl font-black text-white tracking-tight flex items-baseline gap-2">
+          <div className="text-2xl font-black text-white tracking-tight flex items-baseline gap-2 tabular-nums">
             <span>{stats.avgMembers}</span>
             <span className="text-xs font-bold text-slate-400">membros</span>
             <span className="text-emerald-400 text-lg">+{stats.avgVisitors}</span>
@@ -782,7 +983,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
               <span className="material-icons text-base">emoji_events</span>
             </div>
           </div>
-          <div className="text-3xl font-black text-white tracking-tight">
+          <div className="text-3xl font-black text-white tracking-tight tabular-nums">
             {stats.peakAttendance}
           </div>
           <p className="text-[9px] font-bold text-slate-400 mt-2 truncate">
@@ -800,7 +1001,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
               <span className="material-icons text-base">fact_check</span>
             </div>
           </div>
-          <div className="text-3xl font-black text-white tracking-tight">
+          <div className="text-3xl font-black text-white tracking-tight tabular-nums">
             {stats.totalServices}
           </div>
           <p className="text-[9px] font-bold text-slate-400 mt-2">
@@ -810,10 +1011,38 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           </p>
         </div>
       </div>
+      )}
 
       {/* Conteúdo Principal de Acordo com a Visualização Selecionada */}
       {activeView === 'overview' ? (
         <div className="space-y-8">
+          {/* Resumo compacto de Dons Espirituais */}
+          {giftsStats.informedCount > 0 && (
+            <div className="bg-[#1e293b] px-6 py-4 rounded-2xl border border-violet-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-violet-500/15 text-violet-300 flex items-center justify-center shrink-0">
+                  <span className="material-icons text-lg">auto_awesome</span>
+                </div>
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-violet-300">
+                    Dons Espirituais no período
+                  </p>
+                  <p className="text-xs font-bold text-slate-200 tabular-nums">
+                    {giftsStats.totalGiftsCount} {giftsStats.totalGiftsCount === 1 ? 'dom' : 'dons'} em{' '}
+                    {giftsStats.withGiftsCount} de {giftsStats.informedCount} cultos informados ({giftsStats.percentWithGifts}%)
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setActiveView('gifts')}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600 text-violet-200 hover:text-white border border-violet-500/30 text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0"
+              >
+                <span>Ver análise de dons</span>
+                <span className="material-icons text-sm">arrow_forward</span>
+              </button>
+            </div>
+          )}
+
           {/* Gráfico Visual de Evolução Temporal */}
           <div className="bg-[#1e293b] p-7 rounded-3xl border border-white/5 shadow-2xl">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
@@ -1034,12 +1263,262 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
             </div>
           </div>
         </div>
+      ) : activeView === 'gifts' ? (
+        /* Sub-aba Dons Espirituais */
+        <div className="space-y-8">
+          {/* KPIs de Dons Espirituais */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-[#1e293b] p-6 rounded-3xl border border-white/5 shadow-xl">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total de Dons</span>
+                <div className="w-8 h-8 rounded-xl bg-violet-500/15 text-violet-300 flex items-center justify-center">
+                  <span className="material-icons text-base">auto_awesome</span>
+                </div>
+              </div>
+              <div className="text-3xl font-black text-white tracking-tight tabular-nums">
+                {giftsStats.totalGiftsCount}
+              </div>
+              <p className="text-[9px] font-bold text-slate-400 mt-2">
+                Dons registrados no filtro atual
+              </p>
+            </div>
+
+            <div className="bg-[#1e293b] p-6 rounded-3xl border border-white/5 shadow-xl">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Cultos com Dons</span>
+                <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-300 flex items-center justify-center">
+                  <span className="material-icons text-base">percent</span>
+                </div>
+              </div>
+              <div className="text-3xl font-black text-white tracking-tight tabular-nums">
+                {giftsStats.percentWithGifts}%
+              </div>
+              <p className="text-[9px] font-bold text-slate-400 mt-2 tabular-nums">
+                {giftsStats.withGiftsCount} de {giftsStats.informedCount} informados
+              </p>
+            </div>
+
+            <div className="bg-[#1e293b] p-6 rounded-3xl border border-white/5 shadow-xl">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Média c/ Dons</span>
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-300 flex items-center justify-center">
+                  <span className="material-icons text-base">analytics</span>
+                </div>
+              </div>
+              <div className="text-3xl font-black text-white tracking-tight tabular-nums">
+                {giftsStats.avgGiftsWhenPresent.toLocaleString('pt-BR')}
+              </div>
+              <p className="text-[9px] font-bold text-slate-400 mt-2">
+                Por culto em que houve dons
+              </p>
+            </div>
+
+            <div className="bg-[#1e293b] p-6 rounded-3xl border border-white/5 shadow-xl">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Média Geral</span>
+                <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center">
+                  <span className="material-icons text-base">fact_check</span>
+                </div>
+              </div>
+              <div className="text-3xl font-black text-white tracking-tight tabular-nums">
+                {giftsStats.avgGiftsPerInformedService.toLocaleString('pt-BR')}
+              </div>
+              <p className="text-[9px] font-bold text-slate-400 mt-2 tabular-nums">
+                {giftsStats.withoutGiftsCount} {giftsStats.withoutGiftsCount === 1 ? 'culto sem dom' : 'cultos sem dons'}
+              </p>
+            </div>
+          </div>
+
+          {giftsStats.informedCount === 0 ? (
+            <div className="bg-[#1e293b] p-12 rounded-3xl border border-dashed border-violet-500/25 text-center space-y-2">
+              <span className="material-icons text-violet-400/60 text-5xl">auto_awesome</span>
+              <p className="text-sm font-black text-white uppercase tracking-wider">
+                Nenhum registro de Dons Espirituais neste período
+              </p>
+              <p className="text-xs text-slate-400 max-w-md mx-auto">
+                Ao lançar ou editar um culto (ou importar a planilha Excel atualizada), informe se houve dons espirituais e a quantidade para acompanhar a evolução mensal.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Gráfico de Evolução Mensal de Dons e Frequência */}
+              <div className="bg-[#1e293b] p-7 rounded-3xl border border-white/5 shadow-2xl">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
+                  <div>
+                    <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2">
+                      <span className="material-icons text-violet-400 text-lg">show_chart</span>
+                      Evolução Mensal de Dons
+                    </h3>
+                    <p className="text-[10px] font-bold text-slate-400 mt-0.5">
+                      Comparativo mês a mês junto à média de presença
+                    </p>
+                  </div>
+
+                  <div className="flex items-center bg-slate-900/60 p-1 rounded-xl border border-white/5">
+                    <button
+                      onClick={() => setGiftsChartMetric('total')}
+                      className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${
+                        giftsChartMetric === 'total'
+                          ? 'bg-violet-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Total de Dons
+                    </button>
+                    <button
+                      onClick={() => setGiftsChartMetric('percent')}
+                      className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${
+                        giftsChartMetric === 'percent'
+                          ? 'bg-violet-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      % com Dons
+                    </button>
+                  </div>
+                </div>
+
+                {giftsStats.byMonth.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="h-64 flex items-end gap-3 overflow-x-auto pb-4 pt-6 px-2 custom-scrollbar">
+                      {(() => {
+                        const maxVal =
+                          giftsChartMetric === 'percent'
+                            ? 100
+                            : Math.max(...giftsStats.byMonth.map(m => m.totalGiftsCount), 1);
+                        return giftsStats.byMonth.map(m => {
+                          const rawVal =
+                            giftsChartMetric === 'percent' ? m.percentWithGifts : m.totalGiftsCount;
+                          const heightPct = rawVal > 0 ? Math.max(10, Math.round((rawVal / maxVal) * 100)) : 4;
+                          return (
+                            <div
+                              key={m.monthKey}
+                              className="flex flex-col items-center flex-1 min-w-[56px] max-w-[84px] h-full justify-end group"
+                              title={`${m.fullLabel}\nDons: ${m.totalGiftsCount} (${m.withGiftsCount}/${m.informedCount} cultos • ${m.percentWithGifts}%)${m.avgAttendance !== null ? `\nMédia de presença: ${m.avgAttendance} pessoas` : ''}`}
+                            >
+                              <span className="text-[11px] font-black text-violet-200 mb-1.5 tabular-nums group-hover:text-white transition-colors">
+                                {giftsChartMetric === 'percent' ? `${m.percentWithGifts}%` : m.totalGiftsCount}
+                              </span>
+                              <div
+                                className="w-full max-w-[44px] rounded-t-xl bg-violet-500 group-hover:bg-violet-400 transition-all shadow-md"
+                                style={{ height: `${heightPct}%` }}
+                              />
+                              <div className="mt-2 text-center">
+                                <span className="text-[10px] font-black text-slate-300 block">
+                                  {m.shortLabel}
+                                </span>
+                                <span className="text-[9px] font-bold text-slate-500 block tabular-nums">
+                                  {m.avgAttendance !== null ? `pres. ${m.avgAttendance}` : `${m.withGiftsCount}/${m.informedCount}`}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        });
+                      })()}
+                    </div>
+                    <div className="flex flex-wrap justify-between items-center gap-2 text-[9px] font-bold text-slate-500 px-2 pt-2 border-t border-white/5">
+                      <span>{giftsStats.byMonth.length} {giftsStats.byMonth.length === 1 ? 'mês com registro' : 'meses com registro'}</span>
+                      <span>Abaixo de cada mês: média de presença (quando lançada)</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Divisão por Dia de Culto + Lista de Cultos com Dons */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div className="bg-[#1e293b] p-7 rounded-3xl border border-white/5 shadow-2xl">
+                  <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2 mb-1">
+                    <span className="material-icons text-violet-400 text-lg">calendar_month</span>
+                    Dons por Tipo de Culto
+                  </h3>
+                  <p className="text-[10px] font-bold text-slate-400 mb-5">
+                    Comparativo de ocorrências e média por dia da semana
+                  </p>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-white/10 text-[9px] font-black text-slate-400 uppercase tracking-wider">
+                          <th className="py-2.5 pr-3">Culto</th>
+                          <th className="py-2.5 px-2 text-center">Com Dons</th>
+                          <th className="py-2.5 px-2 text-center">Total</th>
+                          <th className="py-2.5 pl-2 text-right">Média</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5 text-xs font-bold tabular-nums">
+                        {giftsStats.byType.map(t => (
+                          <tr key={t.key} className="hover:bg-white/[0.02]">
+                            <td className="py-3 pr-3 text-white">{t.label}</td>
+                            <td className="py-3 px-2 text-center text-slate-300">
+                              {t.withGiftsCount}/{t.informedCount}{' '}
+                              <span className="text-[10px] text-violet-300">({t.percentWithGifts}%)</span>
+                            </td>
+                            <td className="py-3 px-2 text-center text-violet-300 font-black">
+                              {t.totalGiftsCount}
+                            </td>
+                            <td className="py-3 pl-2 text-right text-slate-300">
+                              {t.avgGiftsWhenPresent.toLocaleString('pt-BR')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="bg-[#1e293b] p-7 rounded-3xl border border-white/5 shadow-2xl">
+                  <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2 mb-1">
+                    <span className="material-icons text-violet-400 text-lg">history</span>
+                    Cultos com Dons ({giftsStats.recordsWithGifts.length})
+                  </h3>
+                  <p className="text-[10px] font-bold text-slate-400 mb-5">
+                    Toque em um culto para abrir e editar o registro
+                  </p>
+                  {giftsStats.recordsWithGifts.length === 0 ? (
+                    <p className="text-xs text-slate-500 text-center py-8">
+                      Nenhum culto com dons positivos no filtro selecionado.
+                    </p>
+                  ) : (
+                    <div className="max-h-72 overflow-y-auto divide-y divide-white/5 pr-1 custom-scrollbar">
+                      {giftsStats.recordsWithGifts.map(entry => {
+                        const dateFmt = entry.record.date.split('-').reverse().join('/');
+                        return (
+                          <div
+                            key={entry.record.id}
+                            onClick={() => onSelectRecordForEdit && onSelectRecordForEdit(entry.record)}
+                            className={`py-3 px-2 flex items-center justify-between gap-3 rounded-xl transition-colors ${
+                              onSelectRecordForEdit ? 'cursor-pointer hover:bg-white/[0.04]' : ''
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-black text-white tabular-nums">
+                                {dateFmt}{' '}
+                                <span className="text-slate-400 font-bold">• {entry.record.description}</span>
+                              </div>
+                              {entry.hasAtt && (
+                                <span className="text-[10px] text-slate-500 font-bold tabular-nums">
+                                  Presença: {entry.grandTotal} pessoas
+                                </span>
+                              )}
+                            </div>
+                            <span className="px-3 py-1 rounded-xl bg-violet-500/15 border border-violet-500/30 text-violet-200 text-[11px] font-black tabular-nums whitespace-nowrap shrink-0">
+                              {entry.count} {entry.count === 1 ? 'dom' : 'dons'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
       ) : (
         /* Visualização em Lista / Tabela */
         <div className="bg-[#1e293b] rounded-3xl border border-white/5 shadow-2xl overflow-hidden">
           <div className="p-6 border-b border-white/5 flex justify-between items-center">
             <div>
-              <h3 className="text-base font-black text-white uppercase tracking-wider">Histórico Detalhado de Presença</h3>
+              <h3 className="text-base font-black text-white uppercase tracking-wider">Histórico Detalhado de Presença e Dons</h3>
               <p className="text-[10px] font-bold text-slate-400 mt-0.5">{filteredList.length} cultos no período</p>
             </div>
           </div>
@@ -1053,13 +1532,14 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
                   <th className="py-4 px-6 text-center">Membros</th>
                   <th className="py-4 px-6 text-center">Visitantes</th>
                   <th className="py-4 px-6 text-center">Total</th>
+                  <th className="py-4 px-6 text-center">Dons</th>
                   <th className="py-4 px-6 text-right">Ação</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5 text-xs font-bold">
                 {filteredList.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-500 text-xs font-bold">
+                    <td colSpan={7} className="py-12 text-center text-slate-500 text-xs font-bold">
                       Nenhum culto encontrado com os filtros selecionados.
                     </td>
                   </tr>
@@ -1067,10 +1547,11 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
                   filteredList.map(item => {
                     const dateFmt = item.record.date.split('-').reverse().join('/');
                     const att = item.record.attendance || {};
+                    const sg = item.record.spiritualGifts;
 
                     return (
                       <tr key={item.record.id} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="py-4 px-6 font-black text-white">
+                        <td className="py-4 px-6 font-black text-white tabular-nums">
                           {dateFmt}
                         </td>
                         <td className="py-4 px-6">
@@ -1082,7 +1563,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
                             {item.record.description}
                           </span>
                         </td>
-                        <td className="py-4 px-6 text-center text-slate-300">
+                        <td className="py-4 px-6 text-center text-slate-300 tabular-nums">
                           {item.hasData ? (
                             <div>
                               <span>{item.members}</span>
@@ -1096,7 +1577,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
                             <span className="text-slate-600 italic text-[10px]">Sem dados</span>
                           )}
                         </td>
-                        <td className="py-4 px-6 text-center">
+                        <td className="py-4 px-6 text-center tabular-nums">
                           {item.hasData ? (
                             <span className="text-emerald-400 font-black">
                               +{item.visitors}
@@ -1105,13 +1586,24 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
                             <span className="text-slate-600">-</span>
                           )}
                         </td>
-                        <td className="py-4 px-6 text-center">
+                        <td className="py-4 px-6 text-center tabular-nums">
                           {item.hasData ? (
                             <span className="text-sm font-black text-white bg-slate-900/60 px-3 py-1 rounded-xl border border-white/5">
                               {item.grandTotal}
                             </span>
                           ) : (
                             <span className="text-slate-600 italic text-[10px]">Pendente</span>
+                          )}
+                        </td>
+                        <td className="py-4 px-6 text-center tabular-nums">
+                          {sg?.hasGifts === true ? (
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-violet-500/15 border border-violet-500/30 text-violet-200 text-[10px] font-black whitespace-nowrap">
+                              Sim ({sg.count ?? 0})
+                            </span>
+                          ) : sg?.hasGifts === false ? (
+                            <span className="text-[10px] text-slate-400 font-bold">Não</span>
+                          ) : (
+                            <span className="text-slate-600">—</span>
                           )}
                         </td>
                         <td className="py-4 px-6 text-right">

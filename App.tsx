@@ -34,6 +34,8 @@ import {
 } from './utils/praiseCatalog';
 import { parseLocalDate, toLocalDateString, normalizeServiceDescription } from './utils/dateUtils';
 import { mergeAppData, normalizeHistoryRecords } from './utils/syncMerge';
+import WhatsNewModal from './components/WhatsNewModal';
+import { APP_LAST_SEEN_KEY, APP_VERSION, DEVELOPER_INFO, getLatestRelease } from './utils/appInfo';
 
 const computePersistentSignature = (data: {
   history: ServiceRecord[];
@@ -113,6 +115,7 @@ const App: React.FC = () => {
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [showWhatsNew, setShowWhatsNew] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'synced' | 'syncing' | 'local' | 'error'>('local');
@@ -131,7 +134,7 @@ const App: React.FC = () => {
 
   const todaySpecial = useMemo(() => getSpecialServiceInfo(getTodayDate()), []);
 
-  const emptyRoles = { gate: '', praise: '', word: '', scripture: '' };
+  const emptyRoles = { gate: '', praise: '', word: '', scripture: '', propheticMeeting: '' };
 
   const [draft, setDraft] = useState<ServiceDraft>(() => {
     const today = getTodayDate();
@@ -624,6 +627,28 @@ const App: React.FC = () => {
     }
   }, [user, isLoading, hasCheckedCloud, isOffline, syncWithCloud]);
 
+  // Exibe resumo de novidades apenas na primeira abertura após cada nova versão
+  useEffect(() => {
+    if (isLoading) return;
+    try {
+      const lastSeen = localStorage.getItem(APP_LAST_SEEN_KEY);
+      if (lastSeen !== APP_VERSION) {
+        setShowWhatsNew(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [isLoading]);
+
+  const handleCloseWhatsNew = () => {
+    setShowWhatsNew(false);
+    try {
+      localStorage.setItem(APP_LAST_SEEN_KEY, APP_VERSION);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   // Efeito dedicado APENAS ao rascunho em preenchimento (não dispara upload na nuvem a cada tecla)
   useEffect(() => {
     if (isLoading) return;
@@ -861,6 +886,7 @@ const App: React.FC = () => {
         prev.date !== r.date ||
         prev.description !== r.description ||
         JSON.stringify(prev.attendance || {}) !== JSON.stringify(r.attendance || {}) ||
+        JSON.stringify(prev.spiritualGifts || {}) !== JSON.stringify(r.spiritualGifts || {}) ||
         JSON.stringify(prev.songs) !== JSON.stringify(r.songs) ||
         JSON.stringify(prev.roles) !== JSON.stringify(r.roles);
       return changed ? { ...r, updatedAt: nowIso } : r;
@@ -966,7 +992,7 @@ const App: React.FC = () => {
   const menuItems = [
     { id: 'new', icon: 'add_circle', label: 'Novo Culto' },
     { id: 'history', icon: 'history', label: 'Histórico' },
-    { id: 'attendance', icon: 'groups', label: 'Frequência' },
+    { id: 'attendance', icon: 'groups', label: 'Frequência e Dons' },
     { id: 'unplayed', icon: 'assignment_late', label: 'Hinos Restantes' },
     { id: 'learning', icon: 'school', label: 'Aprendizado' },
     { id: 'praise-ranking', icon: 'trending_up', label: 'Ranking Hinos' },
@@ -976,7 +1002,7 @@ const App: React.FC = () => {
     { id: 'suggestions', icon: 'assignment_ind', label: 'Sugestão Escala' },
     { id: 'manage-workers', icon: 'person_add', label: 'Gerenciar Obreiros' },
     { id: 'pastoral-report', icon: 'summarize', label: 'Relatório Pastoral' },
-    { id: 'settings', icon: 'settings', label: 'Backup / Nuvem' },
+    { id: 'settings', icon: 'settings', label: 'Backup / Nuvem / Manual' },
   ] as const;
 
   const handleTabChange = (id: typeof activeTab) => {
@@ -1145,6 +1171,14 @@ const App: React.FC = () => {
             </button>
           ))}
         </nav>
+        <div className="px-8 py-4 border-t border-white/5 bg-slate-900/40">
+          <p className="text-[9px] font-black uppercase tracking-widest text-slate-500">
+            Versão v{APP_VERSION}
+          </p>
+          <p className="text-[10px] font-bold text-slate-300 truncate mt-0.5">
+            {DEVELOPER_INFO.name}
+          </p>
+        </div>
       </aside>
 
       <header className="md:hidden bg-[#1e293b] text-white px-4 py-3 sm:px-6 sm:py-4 sticky top-0 z-[200] flex justify-between items-center gap-2 shadow-2xl border-b border-white/5">
@@ -1194,6 +1228,14 @@ const App: React.FC = () => {
                 </button>
               ))}
             </nav>
+            <div className="px-8 py-4 border-t border-white/5 bg-slate-900/40">
+              <p className="text-[9px] font-black uppercase tracking-widest text-slate-500">
+                Versão v{APP_VERSION}
+              </p>
+              <p className="text-[10px] font-bold text-slate-300 truncate mt-0.5">
+                {DEVELOPER_INFO.name}
+              </p>
+            </div>
           </div>
         </div>
       )}
@@ -1372,6 +1414,7 @@ const App: React.FC = () => {
           {activeTab === 'settings' && (
             <BackupRestore
               history={history}
+              churchName={churchName}
               customSongs={customSongs}
               learningList={learningList}
               praiseCollection={praiseCollection}
@@ -1382,10 +1425,15 @@ const App: React.FC = () => {
               onRestore={handleRestoreBackup}
               onForceSync={() => syncWithCloud()}
               onGuaranteeLocalSave={handleGuaranteeLocalSave}
+              onOpenWhatsNew={() => setShowWhatsNew(true)}
             />
           )}
         </div>
       </main>
+
+      {showWhatsNew && (
+        <WhatsNewModal release={getLatestRelease()} onClose={handleCloseWhatsNew} />
+      )}
     </div>
   );
 };

@@ -216,6 +216,37 @@ const ServiceForm: React.FC<Props> = ({
     }));
   };
 
+  const propheticEligibleWorkers = useMemo(() => {
+    return workers.filter((w) => {
+      const norm = w
+        .trim()
+        .toUpperCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+      return !norm.includes('VISITANTE') && !norm.includes('TRANSMISSAO');
+    });
+  }, [workers]);
+
+  const setHasSpiritualGifts = (hasGifts: boolean | undefined) => {
+    setDraft(prev => ({
+      ...prev,
+      spiritualGifts:
+        hasGifts === undefined
+          ? undefined
+          : hasGifts
+          ? { hasGifts: true, count: Math.max(1, prev.spiritualGifts?.count || 1) }
+          : { hasGifts: false, count: 0 },
+    }));
+  };
+
+  const setSpiritualGiftsCount = (rawVal: number) => {
+    const safe = Number.isFinite(rawVal) ? Math.max(1, Math.floor(rawVal)) : 1;
+    setDraft(prev => ({
+      ...prev,
+      spiritualGifts: { hasGifts: true, count: safe },
+    }));
+  };
+
   const totals = useMemo(() => {
     const att = draft.attendance || {};
     if (draft.description === 'EBD') {
@@ -684,9 +715,61 @@ const ServiceForm: React.FC<Props> = ({
                 <div className="flex flex-col">
                   <Label>Período</Label>
                   <div className="flex bg-slate-50 border border-slate-200 p-1 rounded-2xl">
-                    <button onClick={() => setDraft(prev => ({ ...prev, description: 'EBD' }))} className={`flex-1 py-3 text-[11px] font-black rounded-xl transition-all ${draft.description === 'EBD' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-400'}`}>EBD</button>
-                    <button onClick={() => setDraft(prev => ({ ...prev, description: 'DOM' }))} className={`flex-1 py-3 text-[11px] font-black rounded-xl transition-all ${draft.description === 'DOM' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-400'}`}>DOM</button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft(prev => ({
+                          ...prev,
+                          description: 'EBD',
+                          roles: { ...prev.roles, propheticMeeting: '' },
+                        }))
+                      }
+                      className={`flex-1 py-3 text-[11px] font-black rounded-xl transition-all ${draft.description === 'EBD' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-400'}`}
+                    >
+                      EBD
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDraft(prev => ({ ...prev, description: 'DOM' }))}
+                      className={`flex-1 py-3 text-[11px] font-black rounded-xl transition-all ${draft.description === 'DOM' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-400'}`}
+                    >
+                      DOM
+                    </button>
                   </div>
+                </div>
+              )}
+
+              {draft.description !== 'EBD' && (
+                <div className="flex flex-col pt-2">
+                  <Label>Reunião de Culto Profético</Label>
+                  <FormInput>
+                    <div className="flex items-center gap-2">
+                      <span className="material-icons text-cyan-600 text-lg shrink-0">record_voice_over</span>
+                      <select
+                        value={draft.roles.propheticMeeting || ''}
+                        onChange={e => updateRole('propheticMeeting', e.target.value)}
+                        className="w-full bg-transparent font-black text-base text-slate-900 text-center outline-none cursor-pointer py-2"
+                      >
+                        <option value="">Selecione quem realizou...</option>
+                        {propheticEligibleWorkers.map(n => (
+                          <option key={n} value={n}>{n}</option>
+                        ))}
+                      </select>
+                      {draft.roles.propheticMeeting && (
+                        <button
+                          type="button"
+                          onClick={() => updateRole('propheticMeeting', '')}
+                          title="Limpar"
+                          className="w-8 h-8 rounded-xl text-slate-400 hover:text-rose-500 flex items-center justify-center shrink-0"
+                        >
+                          <span className="material-icons text-base">close</span>
+                        </button>
+                      )}
+                    </div>
+                  </FormInput>
+                  <p className="text-[9px] font-bold text-slate-400 text-center md:text-left mt-1.5">
+                    Não aparece no envio rápido de louvores desta tela. Entra no Histórico, Rankings e Relatório Pastoral.
+                  </p>
                 </div>
               )}
             </div>
@@ -1098,6 +1181,92 @@ const ServiceForm: React.FC<Props> = ({
                     )}
                   </div>
                 </>
+              )}
+            </div>
+
+            {/* SEÇÃO DONS ESPIRITUAIS */}
+            <div className="space-y-4 pt-8 border-t border-slate-100">
+              <div className="flex items-center justify-center md:justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="material-icons text-violet-600 text-lg">auto_awesome</span>
+                  <span className="text-[10px] md:text-[11px] font-black text-slate-400 uppercase tracking-[0.2em]">
+                    Dons Espirituais no Culto
+                  </span>
+                </div>
+                {draft.spiritualGifts?.hasGifts !== undefined && (
+                  <button
+                    type="button"
+                    onClick={() => setHasSpiritualGifts(undefined)}
+                    className="text-[9px] font-black uppercase tracking-wider text-slate-400 hover:text-rose-500 flex items-center gap-0.5"
+                    title="Limpar (não informado)"
+                  >
+                    <span className="material-icons text-xs">close</span>
+                    Limpar
+                  </button>
+                )}
+              </div>
+
+              <div className="flex bg-slate-50 border border-slate-200 p-1.5 rounded-2xl gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setHasSpiritualGifts(true)}
+                  className={`flex-1 py-3 text-[11px] font-black uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+                    draft.spiritualGifts?.hasGifts === true
+                      ? 'bg-violet-600 text-white shadow-lg shadow-violet-600/25'
+                      : 'text-slate-500 hover:bg-slate-100'
+                  }`}
+                >
+                  <span className="material-icons text-sm">auto_awesome</span>
+                  Sim, houve dons
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHasSpiritualGifts(false)}
+                  className={`flex-1 py-3 text-[11px] font-black uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+                    draft.spiritualGifts?.hasGifts === false
+                      ? 'bg-slate-700 text-white shadow-md'
+                      : 'text-slate-500 hover:bg-slate-100'
+                  }`}
+                >
+                  <span className="material-icons text-sm">block</span>
+                  Não houve
+                </button>
+              </div>
+
+              {draft.spiritualGifts?.hasGifts === true && (
+                <div className="bg-violet-50 border border-violet-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fadeIn">
+                  <div>
+                    <p className="text-[11px] font-black uppercase tracking-wider text-violet-900">
+                      Quantidade de Dons
+                    </p>
+                    <p className="text-[10px] font-semibold text-violet-700/80">
+                      Informe quantas manifestações ocorreram neste culto.
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSpiritualGiftsCount((draft.spiritualGifts?.count || 1) - 1)}
+                      className="w-10 h-10 rounded-xl bg-white border border-violet-200 text-violet-700 font-black text-lg flex items-center justify-center active:scale-95 shadow-xs"
+                    >
+                      -
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      value={draft.spiritualGifts?.count || 1}
+                      onChange={e => setSpiritualGiftsCount(parseInt(e.target.value, 10) || 1)}
+                      className="w-20 py-2 bg-white border border-violet-200 rounded-xl font-black text-lg text-center text-violet-900 outline-none focus:border-violet-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setSpiritualGiftsCount((draft.spiritualGifts?.count || 1) + 1)}
+                      className="w-10 h-10 rounded-xl bg-violet-600 text-white font-black text-lg flex items-center justify-center active:scale-95 shadow-xs"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
 

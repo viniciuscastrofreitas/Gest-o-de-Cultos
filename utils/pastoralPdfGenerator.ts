@@ -7,6 +7,7 @@ import {
   formatBrDate,
 } from './pastoralReportData';
 import { getWorkerRoleMeta } from './workerRoles';
+import { APP_VERSION, DEVELOPER_INFO } from './appInfo';
 
 const COLORS = {
   navy: [15, 23, 42] as [number, number, number],
@@ -26,6 +27,9 @@ const COLORS = {
   emeraldBg: [236, 253, 245] as [number, number, number],
   rose: [190, 18, 60] as [number, number, number],
   roseBg: [255, 241, 242] as [number, number, number],
+  cyan: [8, 145, 178] as [number, number, number],
+  violet: [109, 40, 217] as [number, number, number],
+  violetBg: [245, 243, 255] as [number, number, number],
   white: [255, 255, 255] as [number, number, number],
 };
 
@@ -304,6 +308,38 @@ export const generatePastoralPdf = (
     y += 18;
   }
 
+  // Bandeiras de controle fino (padrão = true quando omitidas)
+  const opts = data.options;
+  const showExec = opts.includeExecutiveSummary !== false;
+  const showHighlights = opts.includeHighlights !== false;
+  const showActionPlan = opts.includeActionPlan !== false;
+  const showNotesAndSig = opts.includeNotesAndSignatures !== false;
+  const showAttMonthly = opts.includeAttendanceMonthly !== false;
+  const showVisitors = opts.includeVisitorsBreakdown !== false;
+  const showEbd = opts.includeEbdBreakdown !== false;
+  const showTopServices = opts.includeTopServices !== false;
+  const showGifts = opts.includeSpiritualGifts !== false;
+  const showGiftsMonthly = opts.includeSpiritualGiftsMonthly !== false;
+  const showPraiseCoverage = opts.includePraiseCoverage !== false;
+  const showPraiseRepetition = opts.includePraiseRepetition !== false;
+  const showPraiseTopSongs = opts.includePraiseTopSongs !== false;
+  const showPraiseExtras = opts.includePraiseExtras !== false;
+  const anyPraiseSub =
+    showPraiseCoverage || showPraiseRepetition || showPraiseTopSongs || showPraiseExtras;
+  const showProphetic = opts.includePropheticInWorkers !== false;
+  const showWordOrigin = opts.includeWordOrigin !== false;
+  const showWorkerRankings = opts.includeWorkerRankings !== false;
+  const showWorkerDayMap = opts.includeWorkerDayMap !== false;
+  const effectiveTeamActs = showProphetic
+    ? data.workers.totalTeamActs
+    : data.workers.totalTeamActs - data.workers.totalPropheticActs;
+  const effectiveActiveTeamCount = showProphetic
+    ? data.workers.activeTeamCount
+    : data.workers.teamRows.filter((w) => w.gate + w.praise + w.word > 0).length;
+
+  let sectionNum = 1;
+  const nextSec = () => String(sectionNum++).padStart(2, '0');
+
   // 4 KPIs principais limpos
   const prevDiff =
     data.previousPeriodComparison?.avgDiffPercent !== null &&
@@ -323,7 +359,9 @@ export const generatePastoralPdf = (
       value: data.servicesWithAttendance > 0 ? String(data.attendance.avgTotal) : '-',
       sub:
         data.servicesWithAttendance > 0
-          ? `${data.attendance.avgMembers} mem. / ${data.attendance.avgVisitors.toLocaleString('pt-BR')} vis.${prevDiff}`
+          ? showVisitors
+            ? `${data.attendance.avgMembers} mem. / ${data.attendance.avgVisitors.toLocaleString('pt-BR')} vis.${prevDiff}`
+            : `${data.attendance.avgMembers} membros${prevDiff}`
           : 'Sem presença lançada',
       accent: COLORS.emeraldBright,
     },
@@ -335,41 +373,43 @@ export const generatePastoralPdf = (
     },
     {
       label: 'Equipe Ativa',
-      value: `${data.workers.activeTeamCount}/${data.workers.totalTeamRegistered}`,
-      sub: `${data.workers.totalTeamActs} atuações registradas`,
+      value: `${effectiveActiveTeamCount}/${data.workers.totalTeamRegistered}`,
+      sub: `${effectiveTeamActs} atuações registradas`,
       accent: COLORS.indigo,
     },
   ]);
 
   // Resumo em 3 frases curtas
-  drawSectionHeader('01', 'Resumo em 1 Minuto', 'Visão direta do que aconteceu no período.');
+  if (showExec) {
+    drawSectionHeader(nextSec(), 'Resumo em 1 Minuto', 'Visão direta do que aconteceu no período.');
 
-  if (data.executiveParagraphs.length > 0) {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    const wrapped = data.executiveParagraphs.map((p) =>
-      doc.splitTextToSize(safeText(p), CONTENT_W - 10)
-    );
-    const boxH =
-      wrapped.reduce((s, lines) => s + lines.length * 4.5 + 2.5, 0) + 6;
-    ensureSpace(boxH + 4);
-    doc.setFillColor(...COLORS.bgSoft);
-    doc.setDrawColor(...COLORS.border);
-    doc.roundedRect(MARGIN_X, y, CONTENT_W, boxH, 2.2, 2.2, 'FD');
-    doc.setFillColor(...COLORS.indigo);
-    doc.rect(MARGIN_X, y + 2, 1.5, boxH - 4, 'F');
+    if (data.executiveParagraphs.length > 0) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      const wrapped = data.executiveParagraphs.map((p) =>
+        doc.splitTextToSize(safeText(p), CONTENT_W - 10)
+      );
+      const boxH =
+        wrapped.reduce((s, lines) => s + lines.length * 4.5 + 2.5, 0) + 6;
+      ensureSpace(boxH + 4);
+      doc.setFillColor(...COLORS.bgSoft);
+      doc.setDrawColor(...COLORS.border);
+      doc.roundedRect(MARGIN_X, y, CONTENT_W, boxH, 2.2, 2.2, 'FD');
+      doc.setFillColor(...COLORS.indigo);
+      doc.rect(MARGIN_X, y + 2, 1.5, boxH - 4, 'F');
 
-    let py = y + 6.5;
-    doc.setTextColor(...COLORS.slateDark);
-    wrapped.forEach((lines) => {
-      doc.text(lines, MARGIN_X + 5.5, py);
-      py += lines.length * 4.5 + 2.5;
-    });
-    y += boxH + 7;
+      let py = y + 6.5;
+      doc.setTextColor(...COLORS.slateDark);
+      wrapped.forEach((lines) => {
+        doc.text(lines, MARGIN_X + 5.5, py);
+        py += lines.length * 4.5 + 2.5;
+      });
+      y += boxH + 7;
+    }
   }
 
   // Pontos Positivos e O que Merece Atenção (lado a lado se ambos existirem!)
-  if (data.positiveItems.length > 0 || data.attentionItems.length > 0) {
+  if (showHighlights && (data.positiveItems.length > 0 || data.attentionItems.length > 0)) {
     const colGap = 4;
     const colW = (CONTENT_W - colGap) / 2;
 
@@ -455,27 +495,28 @@ export const generatePastoralPdf = (
   }
 
   // Mini índice amigável do que contém o relatório
-  ensureSpace(22);
   const includedParts: string[] = [];
   if (data.options.includeAttendance) includedParts.push('Presença nos cultos');
-  if (data.options.includePraises) includedParts.push('Louvores (Principal, Clamor, CIAS e repetição)');
-  if (data.options.includeWorkers) includedParts.push('Equipe, origem da Palavra e mapa visual por dia/função');
+  if (showGifts && data.spiritualGifts.informedCount > 0) includedParts.push('Dons espirituais');
+  if (data.options.includePraises && anyPraiseSub) includedParts.push('Louvores e coletâneas');
+  if (data.options.includeWorkers) includedParts.push('Equipe e escala');
   if (data.options.includeScriptures) includedParts.push('Textos bíblicos');
   if (data.options.includeIntegrity) includedParts.push('Pendências de registro');
-  includedParts.push('Plano prático para o próximo período');
+  if (showActionPlan && data.actionPlan.length > 0) includedParts.push('Plano prático');
 
-  doc.setFont('helvetica', 'italic');
-  doc.setFontSize(7.3);
-  doc.setTextColor(...COLORS.slateLight);
-  doc.text(
-    safeText(`Conteúdo deste relatório: ${includedParts.join('  |  ')}.`),
-    MARGIN_X,
-    y + 2,
-    { maxWidth: CONTENT_W }
-  );
-
-  let sectionNum = 2;
-  const nextSec = () => String(sectionNum++).padStart(2, '0');
+  if (includedParts.length > 0) {
+    ensureSpace(16);
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7.3);
+    doc.setTextColor(...COLORS.slateLight);
+    doc.text(
+      safeText(`Conteúdo deste relatório: ${includedParts.join('  |  ')}.`),
+      MARGIN_X,
+      y + 2,
+      { maxWidth: CONTENT_W }
+    );
+    y += 8;
+  }
 
   // ======================== FOLHA 2: PRESENÇA NOS CULTOS ========================
   if (data.options.includeAttendance) {
@@ -498,15 +539,28 @@ export const generatePastoralPdf = (
         {
           label: 'Média Geral',
           value: String(data.attendance.avgTotal),
-          sub: `${data.attendance.avgMembers} membros + ${data.attendance.avgVisitors.toLocaleString('pt-BR')} vis.`,
+          sub: showVisitors
+            ? `${data.attendance.avgMembers} membros + ${data.attendance.avgVisitors.toLocaleString('pt-BR')} vis.`
+            : `${data.attendance.avgMembers} membros por culto`,
           accent: COLORS.indigoMid,
         },
-        {
-          label: 'Média de Visitantes / Culto',
-          value: data.attendance.avgVisitors.toLocaleString('pt-BR'),
-          sub: `${data.attendance.visitorPercent.toLocaleString('pt-BR')}% da média de público`,
-          accent: COLORS.emeraldBright,
-        },
+        ...(showVisitors
+          ? [
+              {
+                label: 'Média de Visitantes / Culto',
+                value: data.attendance.avgVisitors.toLocaleString('pt-BR'),
+                sub: `${data.attendance.visitorPercent.toLocaleString('pt-BR')}% da média de público`,
+                accent: COLORS.emeraldBright,
+              },
+            ]
+          : [
+              {
+                label: 'Cultos com Presença',
+                value: String(data.servicesWithAttendance),
+                sub: `Total acumulado: ${data.attendance.sumTotal}`,
+                accent: COLORS.emeraldBright,
+              },
+            ]),
         {
           label: 'Maior Público',
           value: data.attendance.peak ? String(data.attendance.peak.total) : '-',
@@ -527,7 +581,7 @@ export const generatePastoralPdf = (
 
       // Gráfico mensal vetorial
       const monthsWithData = data.attendance.byMonth.filter((m) => m.servicesWithAttendance > 0);
-      if (monthsWithData.length > 0) {
+      if (showAttMonthly && monthsWithData.length > 0) {
         const mList = data.attendance.byMonth.slice(-12);
         const chartH = 42;
         ensureSpace(chartH + 14);
@@ -576,34 +630,54 @@ export const generatePastoralPdf = (
       // Tabela por tipo de culto
       if (data.attendance.byType.length > 0) {
         drawSubTitle('Média por Tipo de Culto');
+        const attHead = showVisitors
+          ? [['Culto', 'Qtd. Cultos', 'Média Membros', 'Média Visitantes', 'Média Total']]
+          : [['Culto', 'Qtd. Cultos', 'Média Membros', 'Média Total']];
+        const attBody = data.attendance.byType.map((t) =>
+          showVisitors
+            ? [
+                safeText(t.label),
+                String(t.count),
+                t.validAttendanceCount > 0 ? String(t.avgMembers) : '-',
+                t.validAttendanceCount > 0 ? t.avgVisitors.toLocaleString('pt-BR') : '-',
+                t.validAttendanceCount > 0 ? String(t.avgTotal) : '-',
+              ]
+            : [
+                safeText(t.label),
+                String(t.count),
+                t.validAttendanceCount > 0 ? String(t.avgMembers) : '-',
+                t.validAttendanceCount > 0 ? String(t.avgTotal) : '-',
+              ]
+        );
         autoTable(doc, {
           startY: y,
           margin: { left: MARGIN_X, right: MARGIN_X },
-          head: [['Culto', 'Qtd. Cultos', 'Média Membros', 'Média Visitantes', 'Média Total']],
-          body: data.attendance.byType.map((t) => [
-            safeText(t.label),
-            String(t.count),
-            t.validAttendanceCount > 0 ? String(t.avgMembers) : '-',
-            t.validAttendanceCount > 0 ? t.avgVisitors.toLocaleString('pt-BR') : '-',
-            t.validAttendanceCount > 0 ? String(t.avgTotal) : '-',
-          ]),
+          head: attHead,
+          body: attBody,
           theme: 'grid',
           styles: { fontSize: 7.7, cellPadding: 2.2, textColor: COLORS.slateDark, lineColor: COLORS.border },
           headStyles: { fillColor: COLORS.navy, textColor: COLORS.white, fontSize: 7.4, halign: 'center' },
           alternateRowStyles: { fillColor: COLORS.bgSoft },
-          columnStyles: {
-            0: { halign: 'left', fontStyle: 'bold' },
-            1: { halign: 'center', cellWidth: 22 },
-            2: { halign: 'center', cellWidth: 28 },
-            3: { halign: 'center', cellWidth: 28 },
-            4: { halign: 'center', cellWidth: 24, fontStyle: 'bold' },
-          },
+          columnStyles: showVisitors
+            ? {
+                0: { halign: 'left', fontStyle: 'bold' },
+                1: { halign: 'center', cellWidth: 22 },
+                2: { halign: 'center', cellWidth: 28 },
+                3: { halign: 'center', cellWidth: 28 },
+                4: { halign: 'center', cellWidth: 24, fontStyle: 'bold' },
+              }
+            : {
+                0: { halign: 'left', fontStyle: 'bold' },
+                1: { halign: 'center', cellWidth: 24 },
+                2: { halign: 'center', cellWidth: 30 },
+                3: { halign: 'center', cellWidth: 28, fontStyle: 'bold' },
+              },
         });
         y = getLastTableY(doc, y) + 6;
       }
 
-      // EBD resumida (se houver)
-      if (data.attendance.ebd) {
+      // EBD resumida (se houver e selecionada)
+      if (showEbd && data.attendance.ebd) {
         const ebd = data.attendance.ebd;
         ensureSpace(22);
         drawSubTitle('Resumo da EBD (Adultos e Crianças)');
@@ -624,36 +698,173 @@ export const generatePastoralPdf = (
       }
 
       // Top 5 maiores públicos
-      if (data.attendance.topServices.length > 0) {
+      if (showTopServices && data.attendance.topServices.length > 0) {
         drawSubTitle('5 Cultos com Maior Público');
         autoTable(doc, {
           startY: y,
           margin: { left: MARGIN_X, right: MARGIN_X },
-          head: [['Data', 'Culto', 'Membros', 'Visitantes', 'Total']],
-          body: data.attendance.topServices.map((s) => [
-            formatBrDate(s.date),
-            safeText(s.description),
-            String(s.members),
-            String(s.visitors),
-            String(s.total),
-          ]),
+          head: showVisitors
+            ? [['Data', 'Culto', 'Membros', 'Visitantes', 'Total']]
+            : [['Data', 'Culto', 'Membros', 'Total']],
+          body: data.attendance.topServices.map((s) =>
+            showVisitors
+              ? [formatBrDate(s.date), safeText(s.description), String(s.members), String(s.visitors), String(s.total)]
+              : [formatBrDate(s.date), safeText(s.description), String(s.members), String(s.total)]
+          ),
           theme: 'striped',
           styles: { fontSize: 7.5, cellPadding: 1.9, textColor: COLORS.slateDark },
           headStyles: { fillColor: COLORS.emerald, textColor: COLORS.white, fontSize: 7.2, halign: 'center' },
-          columnStyles: {
-            0: { halign: 'center', cellWidth: 26 },
-            2: { halign: 'center', cellWidth: 22 },
-            3: { halign: 'center', cellWidth: 22 },
-            4: { halign: 'center', cellWidth: 22, fontStyle: 'bold' },
-          },
+          columnStyles: showVisitors
+            ? {
+                0: { halign: 'center', cellWidth: 26 },
+                2: { halign: 'center', cellWidth: 22 },
+                3: { halign: 'center', cellWidth: 22 },
+                4: { halign: 'center', cellWidth: 22, fontStyle: 'bold' },
+              }
+            : {
+                0: { halign: 'center', cellWidth: 26 },
+                2: { halign: 'center', cellWidth: 24 },
+                3: { halign: 'center', cellWidth: 24, fontStyle: 'bold' },
+              },
         });
         y = getLastTableY(doc, y) + 6;
       }
     }
   }
 
+  // ======================== SEÇÃO INDEPENDENTE: DONS ESPIRITUAIS ========================
+  if (showGifts && data.spiritualGifts.informedCount > 0) {
+    const sg = data.spiritualGifts;
+    ensureSpace(46);
+    drawSectionHeader(
+      nextSec(),
+      'Dons Espirituais',
+      'Total de dons registrados, frequência por tipo de culto e evolução mensal.'
+    );
+
+    drawKpiCards([
+      {
+        label: 'Total de Dons',
+        value: String(sg.totalGiftsCount),
+        sub: `${sg.informedCount} cultos informados`,
+        accent: COLORS.violet,
+      },
+      {
+        label: 'Cultos com Dons',
+        value: `${sg.percentWithGifts}%`,
+        sub: `${sg.withGiftsCount} de ${sg.informedCount} cultos`,
+        accent: COLORS.indigoMid,
+      },
+      {
+        label: 'Média p/ Culto c/ Dons',
+        value: sg.avgGiftsWhenPresent.toLocaleString('pt-BR'),
+        sub: 'Quando houve manifestação',
+        accent: COLORS.emeraldBright,
+      },
+      {
+        label: 'Média Geral',
+        value: sg.avgGiftsPerInformedService.toLocaleString('pt-BR'),
+        sub: `${sg.withoutGiftsCount} sem dons`,
+        accent: COLORS.amberBright,
+      },
+    ]);
+
+    if (showGiftsMonthly && sg.byMonth.length > 0) {
+      const mList = sg.byMonth.slice(-12);
+      const chartH = 40;
+      ensureSpace(chartH + 16);
+      drawSubTitle(
+        'Evolução Mensal de Dons Espirituais',
+        'Total de dons por mês. Abaixo de cada barra: média de presença (quando lançada).'
+      );
+
+      const plotX = MARGIN_X + 9;
+      const plotW = CONTENT_W - 11;
+      const plotY = y + 3;
+      const plotH = chartH - 12;
+      const maxVal = Math.max(1, ...mList.map((m) => m.totalGiftsCount));
+
+      doc.setDrawColor(...COLORS.border);
+      doc.setLineWidth(0.2);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.2);
+      doc.setTextColor(...COLORS.slateLight);
+      [0, 0.5, 1].forEach((f) => {
+        const gy = plotY + plotH - f * plotH;
+        doc.line(plotX, gy, plotX + plotW, gy);
+        doc.text(String(Math.round(maxVal * f)), plotX - 2, gy + 1.3, { align: 'right' });
+      });
+
+      const slotW = plotW / mList.length;
+      const barW = Math.min(11, slotW * 0.56);
+      mList.forEach((m, idx) => {
+        const bx = plotX + idx * slotW + (slotW - barW) / 2;
+        if (m.totalGiftsCount > 0) {
+          const bh = Math.max(1.5, (m.totalGiftsCount / maxVal) * plotH);
+          const by = plotY + plotH - bh;
+          doc.setFillColor(...COLORS.violet);
+          doc.roundedRect(bx, by, barW, bh, 1, 1, 'F');
+        }
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(6.5);
+        doc.setTextColor(...COLORS.violet);
+        const labelTopY =
+          m.totalGiftsCount > 0
+            ? plotY + plotH - Math.max(1.5, (m.totalGiftsCount / maxVal) * plotH) - 1.2
+            : plotY + plotH - 1.2;
+        doc.text(String(m.totalGiftsCount), bx + barW / 2, labelTopY, { align: 'center' });
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(6);
+        doc.setTextColor(...COLORS.slateDark);
+        doc.text(m.shortLabel, bx + barW / 2, plotY + plotH + 3.6, { align: 'center' });
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(5.4);
+        doc.setTextColor(...COLORS.slateLight);
+        doc.text(
+          m.avgAttendance !== null ? `pres. ${m.avgAttendance}` : `${m.percentWithGifts}%`,
+          bx + barW / 2,
+          plotY + plotH + 6.4,
+          { align: 'center' }
+        );
+      });
+
+      y = plotY + plotH + 11;
+    }
+
+    if (sg.byType.length > 0) {
+      drawSubTitle('Dons Espirituais por Tipo de Culto');
+      autoTable(doc, {
+        startY: y,
+        margin: { left: MARGIN_X, right: MARGIN_X },
+        head: [['Culto', 'Informados', 'Com Dons', '%', 'Total de Dons', 'Média p/ Culto c/ Dons']],
+        body: sg.byType.map((st) => [
+          safeText(st.label),
+          String(st.informedCount),
+          String(st.withGiftsCount),
+          `${st.percentWithGifts}%`,
+          String(st.totalGiftsCount),
+          st.withGiftsCount > 0 ? st.avgGiftsWhenPresent.toLocaleString('pt-BR') : '-',
+        ]),
+        theme: 'striped',
+        styles: { fontSize: 7.3, cellPadding: 1.9, textColor: COLORS.slateDark },
+        headStyles: { fillColor: COLORS.violet, textColor: COLORS.white, fontSize: 7, halign: 'center' },
+        columnStyles: {
+          0: { halign: 'left', fontStyle: 'bold' },
+          1: { halign: 'center', cellWidth: 22 },
+          2: { halign: 'center', cellWidth: 20 },
+          3: { halign: 'center', cellWidth: 16 },
+          4: { halign: 'center', cellWidth: 24, fontStyle: 'bold' },
+          5: { halign: 'center', cellWidth: 32 },
+        },
+      });
+      y = getLastTableY(doc, y) + 6;
+    }
+  }
+
   // ======================== FOLHA 3: LOUVORES SEPARADOS ========================
-  if (data.options.includePraises) {
+  if (data.options.includePraises && anyPraiseSub) {
     doc.addPage();
     y = TOP_Y;
     drawSectionHeader(
@@ -665,21 +876,24 @@ export const generatePastoralPdf = (
     const pr = data.praises;
 
     // Barras de cobertura separadas
-    drawSubTitle('Cobertura no Período');
-    drawProgressBarRow(
-      `Coletânea ${data.options.primaryEdition} - Principal (sem Clamor)`,
-      pr.principalNoClamor,
-      COLORS.indigoMid
-    );
-    drawProgressBarRow(
-      `Hinos de Clamor (separados - cerca de ${pr.clamor.totalSongs} hinos)`,
-      pr.clamor,
-      COLORS.amberBright
-    );
-    drawProgressBarRow('Coletânea CIAS (Crianças)', pr.cias, COLORS.emeraldBright);
-    y += 1.5;
+    if (showPraiseCoverage) {
+      drawSubTitle('Cobertura no Período');
+      drawProgressBarRow(
+        `Coletânea ${data.options.primaryEdition} - Principal (sem Clamor)`,
+        pr.principalNoClamor,
+        COLORS.indigoMid
+      );
+      drawProgressBarRow(
+        `Hinos de Clamor (separados - cerca de ${pr.clamor.totalSongs} hinos)`,
+        pr.clamor,
+        COLORS.amberBright
+      );
+      drawProgressBarRow('Coletânea CIAS (Crianças)', pr.cias, COLORS.emeraldBright);
+      y += 1.5;
+    }
 
-    // Cartão de Repetição no Dia a Dia (SOMENTE Coletânea Principal sem Clamor, SEM listar quais repetiram!)
+    // Cartão de Repetição no Dia a Dia (SOMENTE Coletânea Principal sem Clamor)
+    if (showPraiseRepetition) {
     const rep = pr.repetition;
     const repStyle =
       rep.level === 'baixa'
@@ -854,31 +1068,34 @@ export const generatePastoralPdf = (
     }
 
     y += repBoxH + 7;
+    }
 
     // Top 10 separados!
-    drawPraiseTopTable(
-      `Mais Cantados - Coletânea ${data.options.primaryEdition} (Principal, sem Clamor)`,
-      'Hinos da coletânea principal mais cantados no período, sem misturar com Clamor ou CIAS.',
-      pr.principalNoClamor,
-      COLORS.navy
-    );
+    if (showPraiseTopSongs) {
+      drawPraiseTopTable(
+        `Mais Cantados - Coletânea ${data.options.primaryEdition} (Principal, sem Clamor)`,
+        'Hinos da coletânea principal mais cantados no período, sem misturar com Clamor ou CIAS.',
+        pr.principalNoClamor,
+        COLORS.navy
+      );
 
-    drawPraiseTopTable(
-      'Mais Cantados - Hinos de Clamor (Separado)',
-      'Acompanhamento exclusivo dos hinos de clamor cantados na abertura dos cultos.',
-      pr.clamor,
-      COLORS.amber
-    );
+      drawPraiseTopTable(
+        'Mais Cantados - Hinos de Clamor (Separado)',
+        'Acompanhamento exclusivo dos hinos de clamor cantados na abertura dos cultos.',
+        pr.clamor,
+        COLORS.amber
+      );
 
-    drawPraiseTopTable(
-      'Mais Cantados - Coletânea CIAS (Separado)',
-      'Hinos da coletânea das crianças mais cantados no período.',
-      pr.cias,
-      COLORS.emerald
-    );
+      drawPraiseTopTable(
+        'Mais Cantados - Coletânea CIAS (Separado)',
+        'Hinos da coletânea das crianças mais cantados no período.',
+        pr.cias,
+        COLORS.emerald
+      );
+    }
 
     // Avulsos (só se houver)
-    if (pr.topAvulsos.length > 0) {
+    if (showPraiseExtras && pr.topAvulsos.length > 0) {
       drawSubTitle(`Louvores Avulsos (${pr.avulsosTotalExecutions} execuções)`);
       autoTable(doc, {
         startY: y,
@@ -897,7 +1114,7 @@ export const generatePastoralPdf = (
     }
 
     // Aprendizado (só se houver)
-    if (pr.learning.total > 0) {
+    if (showPraiseExtras && pr.learning.total > 0) {
       const lr = pr.learning;
       ensureSpace(18);
       drawSubTitle(`Hinos em Aprendizado (${lr.total} monitorados - ${lr.percent}% aprendidos)`);
@@ -978,7 +1195,9 @@ export const generatePastoralPdf = (
         doc.setFontSize(7.6);
         doc.setTextColor(...COLORS.amber);
         doc.text(
-          `${p.word} ministrações na Palavra`,
+          safeText(
+            `${p.word} ministrações na Palavra${showProphetic && p.propheticMeeting > 0 ? `  |  ${p.propheticMeeting} no Culto Profético` : ''}`
+          ),
           PAGE_W - MARGIN_X - 4.5,
           y + 10,
           { align: 'right' }
@@ -1002,7 +1221,7 @@ export const generatePastoralPdf = (
 
     // 2. Gráfico de Rosca (Origem da Palavra) + Ritmo da Equipe lado a lado
     const wo = wk.wordOrigin;
-    if (wo.totalEligible > 0) {
+    if (showWordOrigin && wo.totalEligible > 0) {
       ensureSpace(46);
       drawSubTitle(
         'Origem da Palavra nos Cultos',
@@ -1093,6 +1312,7 @@ export const generatePastoralPdf = (
     }
 
     // 3. Quadro Geral da Equipe (Ungidos, Diáconos e Obreiros - Alpendre = Portão!)
+    const hasPropheticActs = showProphetic && wk.totalPropheticActs > 0;
     if (wk.teamRows.length > 0) {
       drawSubTitle(
         'Quadro Geral da Equipe (Ungidos, Diáconos e Obreiros)',
@@ -1100,40 +1320,67 @@ export const generatePastoralPdf = (
       );
       const fmtRoleCell = (count: number, total: number) =>
         count > 0 && total > 0 ? `${count} (${Math.round((count / total) * 100)}%)` : '-';
+      const teamHead = hasPropheticActs
+        ? [['Nome', 'Cargo', 'Portão', 'Louvor', 'Palavra', 'Profét.', 'Total', '% Eq.', 'Cultos']]
+        : [['Nome', 'Cargo', 'Portão', 'Louvor', 'Palavra', 'Total', '% Equipe', 'Cultos']];
+      const teamBody = wk.teamRows.map((w) => {
+        const wEffTotal = hasPropheticActs ? w.total : w.gate + w.praise + w.word;
+        const wEffPct =
+          effectiveTeamActs > 0
+            ? Math.round((wEffTotal / effectiveTeamActs) * 1000) / 10
+            : 0;
+        const base = [
+          safeText(w.name),
+          safeText(w.roleLabel),
+          fmtRoleCell(w.gate, wEffTotal),
+          fmtRoleCell(w.praise, wEffTotal),
+          fmtRoleCell(w.word, wEffTotal),
+        ];
+        if (hasPropheticActs) base.push(fmtRoleCell(w.propheticMeeting, wEffTotal));
+        base.push(
+          String(wEffTotal),
+          `${wEffPct.toLocaleString('pt-BR')}%`,
+          String(w.distinctServicesCount)
+        );
+        return base;
+      });
       autoTable(doc, {
         startY: y,
         margin: { left: MARGIN_X, right: MARGIN_X },
-        head: [['Nome', 'Cargo', 'Portão', 'Louvor', 'Palavra', 'Total', '% Equipe', 'Cultos']],
-        body: wk.teamRows.map((w) => [
-          safeText(w.name),
-          safeText(w.roleLabel),
-          fmtRoleCell(w.gate, w.total),
-          fmtRoleCell(w.praise, w.total),
-          fmtRoleCell(w.word, w.total),
-          String(w.total),
-          `${w.percentOfTeamActs.toLocaleString('pt-BR')}%`,
-          String(w.distinctServicesCount),
-        ]),
+        head: teamHead,
+        body: teamBody,
         theme: 'grid',
         styles: {
-          fontSize: 7.2,
-          cellPadding: 1.9,
+          fontSize: hasPropheticActs ? 6.8 : 7.2,
+          cellPadding: hasPropheticActs ? 1.6 : 1.9,
           textColor: COLORS.slateDark,
           lineColor: COLORS.border,
           valign: 'middle',
         },
-        headStyles: { fillColor: COLORS.navy, textColor: COLORS.white, fontSize: 6.9, halign: 'center' },
+        headStyles: { fillColor: COLORS.navy, textColor: COLORS.white, fontSize: hasPropheticActs ? 6.5 : 6.9, halign: 'center' },
         alternateRowStyles: { fillColor: COLORS.bgSoft },
-        columnStyles: {
-          0: { halign: 'left', fontStyle: 'bold' },
-          1: { halign: 'center', cellWidth: 17 },
-          2: { halign: 'center', cellWidth: 20 },
-          3: { halign: 'center', cellWidth: 20 },
-          4: { halign: 'center', cellWidth: 20 },
-          5: { halign: 'center', cellWidth: 12, fontStyle: 'bold' },
-          6: { halign: 'center', cellWidth: 16, fontStyle: 'bold' },
-          7: { halign: 'center', cellWidth: 13 },
-        },
+        columnStyles: hasPropheticActs
+          ? {
+              0: { halign: 'left', fontStyle: 'bold' },
+              1: { halign: 'center', cellWidth: 16 },
+              2: { halign: 'center', cellWidth: 17 },
+              3: { halign: 'center', cellWidth: 17 },
+              4: { halign: 'center', cellWidth: 17 },
+              5: { halign: 'center', cellWidth: 17 },
+              6: { halign: 'center', cellWidth: 11, fontStyle: 'bold' },
+              7: { halign: 'center', cellWidth: 13, fontStyle: 'bold' },
+              8: { halign: 'center', cellWidth: 12 },
+            }
+          : {
+              0: { halign: 'left', fontStyle: 'bold' },
+              1: { halign: 'center', cellWidth: 17 },
+              2: { halign: 'center', cellWidth: 20 },
+              3: { halign: 'center', cellWidth: 20 },
+              4: { halign: 'center', cellWidth: 20 },
+              5: { halign: 'center', cellWidth: 12, fontStyle: 'bold' },
+              6: { halign: 'center', cellWidth: 16, fontStyle: 'bold' },
+              7: { halign: 'center', cellWidth: 13 },
+            },
       });
       y = getLastTableY(doc, y) + 6;
     }
@@ -1148,7 +1395,14 @@ export const generatePastoralPdf = (
       { title: `Ranking - Louvor (${wk.totalPraiseActs} atuações)`, color: COLORS.emerald, items: wk.rankingsByRole.praise.slice(0, 10) },
       { title: `Ranking - Palavra (${wk.totalWordActs} atuações)`, color: COLORS.amber, items: wk.rankingsByRole.word.slice(0, 10) },
     ];
-    if (roleBlocks.some((b) => b.items.length > 0)) {
+    if (hasPropheticActs && wk.rankingsByRole.propheticMeeting.length > 0) {
+      roleBlocks.push({
+        title: `Ranking - Reunião de Culto Profético (${wk.totalPropheticActs} atuações)`,
+        color: COLORS.cyan,
+        items: wk.rankingsByRole.propheticMeeting.slice(0, 10),
+      });
+    }
+    if (showWorkerRankings && roleBlocks.some((b) => b.items.length > 0)) {
       drawSubTitle(
         'Ranking por Função',
         'A porcentagem mostra a parte de cada irmão dentro daquela função específica.'
@@ -1187,8 +1441,10 @@ export const generatePastoralPdf = (
     }
 
     // 5. MAPA VISUAL: COLUNAS EMPILHADAS POR DIA E FUNÇÃO (2 irmãos lado a lado!)
-    const activeChartTeam = wk.teamRows.filter((w) => w.total > 0);
-    if (activeChartTeam.length > 0) {
+    const activeChartTeam = wk.teamRows.filter((w) =>
+      hasPropheticActs ? w.total > 0 : w.gate + w.praise + w.word > 0
+    );
+    if (showWorkerDayMap && activeChartTeam.length > 0) {
       drawSubTitle(
         'Mapa Visual por Dia e Função (Colunas Empilhadas)',
         'A altura mostra o total no dia e as cores mostram a função. *Qua (Senhoras): só Portão. **Seg: sem Palavra.'
@@ -1200,6 +1456,7 @@ export const generatePastoralPdf = (
         { label: 'Portão', color: COLORS.indigoMid },
         { label: 'Louvor', color: COLORS.emeraldBright },
         { label: 'Palavra', color: COLORS.amberBright },
+        ...(hasPropheticActs ? [{ label: 'Profético', color: COLORS.cyan }] : []),
       ];
       let lx = MARGIN_X;
       doc.setFont('helvetica', 'bold');
@@ -1234,11 +1491,12 @@ export const generatePastoralPdf = (
           doc.setTextColor(...COLORS.navy);
           doc.text(safeText(w.name).slice(0, 22), cx + 3.5, y + 5.2);
 
+          const wChartTotal = hasPropheticActs ? w.total : w.gate + w.praise + w.word;
           doc.setFont('helvetica', 'normal');
           doc.setFontSize(6.3);
           doc.setTextColor(...COLORS.slate);
           doc.text(
-            safeText(`${w.roleLabel}  |  ${w.total} atu.`),
+            safeText(`${w.roleLabel}  |  ${wChartTotal} atu.`),
             cx + cardW - 3.5,
             y + 5.2,
             { align: 'right' }
@@ -1249,7 +1507,12 @@ export const generatePastoralPdf = (
           const plotW = cardW - 7;
           const plotBottom = y + cardH - 7;
           const plotH = 21;
-          const maxDay = Math.max(3, ...w.byDayRole.map((d) => d.total));
+          const maxDay = Math.max(
+            3,
+            ...w.byDayRole.map((d) =>
+              hasPropheticActs ? d.total : d.gate + d.praise + d.word
+            )
+          );
 
           doc.setDrawColor(...COLORS.border);
           doc.setLineWidth(0.2);
@@ -1261,11 +1524,15 @@ export const generatePastoralPdf = (
           w.byDayRole.forEach((d, dIdx) => {
             const bx = plotX + dIdx * slotW + (slotW - barW) / 2;
             let topY = plotBottom;
+            const dEffTotal = hasPropheticActs ? d.total : d.gate + d.praise + d.word;
 
             const segs: { val: number; color: [number, number, number] }[] = [
               { val: d.gate, color: COLORS.indigoMid },
               { val: d.praise, color: COLORS.emeraldBright },
               { val: d.word, color: COLORS.amberBright },
+              ...(hasPropheticActs
+                ? [{ val: d.propheticMeeting, color: COLORS.cyan }]
+                : []),
             ];
 
             segs.forEach((seg) => {
@@ -1282,11 +1549,11 @@ export const generatePastoralPdf = (
               }
             });
 
-            if (d.total > 0) {
+            if (dEffTotal > 0) {
               doc.setFont('helvetica', 'bold');
               doc.setFontSize(5.5);
               doc.setTextColor(...COLORS.navy);
-              doc.text(String(d.total), bx + barW / 2, topY - 1, { align: 'center' });
+              doc.text(String(dEffTotal), bx + barW / 2, topY - 1, { align: 'center' });
             }
 
             doc.setFont('helvetica', 'normal');
@@ -1357,11 +1624,14 @@ export const generatePastoralPdf = (
         doc.setTextColor(...roleMeta.pdfText);
         doc.text(rt, MARGIN_X + 4.5 + nw + 2.5 + rtw / 2, y + 4.6, { align: 'center' });
 
+        const wProfTotal = hasPropheticActs ? w.total : w.gate + w.praise + w.word;
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(6.4);
         doc.setTextColor(...COLORS.slate);
         doc.text(
-          `${w.total}x  |  Portão: ${w.gate} (${w.total > 0 ? Math.round((w.gate / w.total) * 100) : 0}%) · Louvor: ${w.praise} (${w.total > 0 ? Math.round((w.praise / w.total) * 100) : 0}%) · Pal.: ${w.word} (${w.total > 0 ? Math.round((w.word / w.total) * 100) : 0}%)`,
+          safeText(
+            `${wProfTotal}x  |  Portão: ${w.gate} (${wProfTotal > 0 ? Math.round((w.gate / wProfTotal) * 100) : 0}%) · Louvor: ${w.praise} (${wProfTotal > 0 ? Math.round((w.praise / wProfTotal) * 100) : 0}%) · Pal.: ${w.word} (${wProfTotal > 0 ? Math.round((w.word / wProfTotal) * 100) : 0}%)${hasPropheticActs && w.propheticMeeting > 0 ? ` · Prof.: ${w.propheticMeeting} (${wProfTotal > 0 ? Math.round((w.propheticMeeting / wProfTotal) * 100) : 0}%)` : ''}`
+          ),
           PAGE_W - MARGIN_X - 4,
           y + 5,
           { align: 'right' }
@@ -1447,6 +1717,14 @@ export const generatePastoralPdf = (
       ['Louvor (exceto Quarta - Senhoras)', String(ig.withPraiseWorkerCount), String(ig.praiseWorkerEligibleCount), `${ig.praiseWorkerEligibleCount > 0 ? Math.round((ig.withPraiseWorkerCount / ig.praiseWorkerEligibleCount) * 100) : 0}%`],
       ['Palavra (exceto Quarta e Segunda)', String(ig.withWordCount), String(ig.wordEligibleCount), `${ig.wordEligibleCount > 0 ? Math.round((ig.withWordCount / ig.wordEligibleCount) * 100) : 0}%`],
     ];
+    if (showProphetic && ig.withPropheticCount > 0) {
+      rows.push([
+        'Reunião de Culto Profético (exceto EBD)',
+        String(ig.withPropheticCount),
+        String(ig.propheticEligibleCount),
+        `${ig.propheticEligibleCount > 0 ? Math.round((ig.withPropheticCount / ig.propheticEligibleCount) * 100) : 0}%`,
+      ]);
+    }
     if (data.options.includeScriptures) {
       rows.push([
         'Texto bíblico (exceto Quarta, Segunda e Transmissões)',
@@ -1491,7 +1769,7 @@ export const generatePastoralPdf = (
   }
 
   // ======================== FECHAMENTO: PLANO PRÁTICO ========================
-  if (data.actionPlan.length > 0) {
+  if (showActionPlan && data.actionPlan.length > 0) {
     ensureSpace(34);
     drawSectionHeader(
       nextSec(),
@@ -1528,7 +1806,7 @@ export const generatePastoralPdf = (
   }
 
   // Observações opcionais
-  const notesTrimmed = data.options.notes?.trim();
+  const notesTrimmed = showNotesAndSig ? data.options.notes?.trim() : undefined;
   if (notesTrimmed) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.3);
@@ -1554,9 +1832,13 @@ export const generatePastoralPdf = (
       `Relação dos ${data.chronologicalServices.length} cultos registrados em ${periodLabel}.`
     );
 
-    const head = data.options.includeScriptures
-      ? [['Data', 'Culto', 'Hinos', 'Mem.', 'Vis.', 'Tot.', 'Portão', 'Louvor', 'Palavra', 'Texto']]
-      : [['Data', 'Culto', 'Hinos', 'Mem.', 'Vis.', 'Tot.', 'Portão', 'Louvor', 'Palavra']];
+    const includePropheticCol = showProphetic && data.workers.totalPropheticActs > 0;
+    const includeGiftsCol = showGifts && data.spiritualGifts.informedCount > 0;
+    const headRow = ['Data', 'Culto', 'Hinos', 'Mem.', 'Vis.', 'Tot.', 'Portão', 'Louvor', 'Palavra'];
+    if (includePropheticCol) headRow.push('Profét.');
+    if (includeGiftsCol) headRow.push('Dons');
+    if (data.options.includeScriptures) headRow.push('Texto');
+    const head = [headRow];
 
     const body = data.chronologicalServices.map((s) => {
       const base = [
@@ -1570,6 +1852,8 @@ export const generatePastoralPdf = (
         safeText(s.praise || '-'),
         safeText(s.word || '-'),
       ];
+      if (includePropheticCol) base.push(safeText(s.propheticMeeting || '-'));
+      if (includeGiftsCol) base.push(safeText(s.spiritualGiftsLabel || '-'));
       if (data.options.includeScriptures) base.push(safeText(s.scripture || '-'));
       return base;
     });
@@ -1588,29 +1872,31 @@ export const generatePastoralPdf = (
   }
 
   // Bloco de assinatura limpo
-  ensureSpace(26);
-  y += 8;
-  const sigW = (CONTENT_W - 18) / 2;
-  doc.setDrawColor(...COLORS.slateLight);
-  doc.setLineWidth(0.35);
-  doc.line(MARGIN_X, y + 10, MARGIN_X + sigW, y + 10);
-  doc.line(PAGE_W - MARGIN_X - sigW, y + 10, PAGE_W - MARGIN_X, y + 10);
+  if (showNotesAndSig) {
+    ensureSpace(26);
+    y += 8;
+    const sigW = (CONTENT_W - 18) / 2;
+    doc.setDrawColor(...COLORS.slateLight);
+    doc.setLineWidth(0.35);
+    doc.line(MARGIN_X, y + 10, MARGIN_X + sigW, y + 10);
+    doc.line(PAGE_W - MARGIN_X - sigW, y + 10, PAGE_W - MARGIN_X, y + 10);
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.5);
-  doc.setTextColor(...COLORS.slateDark);
-  doc.text(
-    safeText(data.options.preparedBy?.trim() || 'Secretaria / Responsável'),
-    MARGIN_X + sigW / 2,
-    y + 14.5,
-    { align: 'center' }
-  );
-  doc.text(
-    safeText(data.options.recipient?.trim() || 'Pastor da Igreja'),
-    PAGE_W - MARGIN_X - sigW / 2,
-    y + 14.5,
-    { align: 'center' }
-  );
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.setTextColor(...COLORS.slateDark);
+    doc.text(
+      safeText(data.options.preparedBy?.trim() || 'Secretaria / Responsável'),
+      MARGIN_X + sigW / 2,
+      y + 14.5,
+      { align: 'center' }
+    );
+    doc.text(
+      safeText(data.options.recipient?.trim() || 'Pastor da Igreja'),
+      PAGE_W - MARGIN_X - sigW / 2,
+      y + 14.5,
+      { align: 'center' }
+    );
+  }
 
   // Rodapé em todas as páginas
   const totalPages = doc.getNumberOfPages();
@@ -1623,7 +1909,7 @@ export const generatePastoralPdf = (
     doc.setFontSize(6.8);
     doc.setTextColor(...COLORS.slateLight);
     doc.text(
-      safeText(`${churchTitle}  |  Relatório Pastoral (${periodLabel})`),
+      safeText(`${churchTitle}  |  Relatório Pastoral (${periodLabel})  |  v${APP_VERSION} - ${DEVELOPER_INFO.name}`),
       MARGIN_X,
       PAGE_H - 7.5
     );

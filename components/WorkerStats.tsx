@@ -6,14 +6,14 @@ import { getWorkerRole, getWorkerRoleMeta } from '../utils/workerRoles';
 interface Props { history: ServiceRecord[]; workers: string[]; workerRoles?: WorkerRolesMap; yearScope?: number | 'all'; }
 
 const CULTOS = [
-  { id: 'GERAL', label: 'GERAL', fullName: 'GERAL', roles: ['gate', 'praise', 'word'] },
-  { id: 'SEG', label: 'SEGUNDA', fullName: 'SEGUNDA-FEIRA', roles: ['gate', 'praise'] },
-  { id: 'TER', label: 'TERÇA', fullName: 'TERÇA-FEIRA', roles: ['gate', 'praise', 'word'] },
-  { id: 'QUA', label: 'QUARTA', fullName: 'QUARTA-FEIRA', roles: ['gate'] },
-  { id: 'QUI', label: 'QUINTA', fullName: 'QUINTA-FEIRA', roles: ['gate', 'praise', 'word'] },
-  { id: 'SÁB', label: 'SÁBADO', fullName: 'SÁBADO', roles: ['gate', 'praise', 'word'] },
+  { id: 'GERAL', label: 'GERAL', fullName: 'GERAL', roles: ['gate', 'praise', 'word', 'propheticMeeting'] },
+  { id: 'SEG', label: 'SEGUNDA', fullName: 'SEGUNDA-FEIRA', roles: ['gate', 'praise', 'propheticMeeting'] },
+  { id: 'TER', label: 'TERÇA', fullName: 'TERÇA-FEIRA', roles: ['gate', 'praise', 'word', 'propheticMeeting'] },
+  { id: 'QUA', label: 'QUARTA', fullName: 'QUARTA-FEIRA', roles: ['gate', 'propheticMeeting'] },
+  { id: 'QUI', label: 'QUINTA', fullName: 'QUINTA-FEIRA', roles: ['gate', 'praise', 'word', 'propheticMeeting'] },
+  { id: 'SÁB', label: 'SÁBADO', fullName: 'SÁBADO', roles: ['gate', 'praise', 'word', 'propheticMeeting'] },
   { id: 'EBD', label: 'EBD', fullName: 'EBD', roles: ['gate', 'praise', 'word'] },
-  { id: 'DOM', label: 'DOM', fullName: 'DOM', roles: ['gate', 'praise', 'word'] }
+  { id: 'DOM', label: 'DOM', fullName: 'DOM', roles: ['gate', 'praise', 'word', 'propheticMeeting'] }
 ];
 
 const WorkerStats: React.FC<Props> = ({ history, workers, workerRoles, yearScope = 'all' }) => {
@@ -22,12 +22,13 @@ const WorkerStats: React.FC<Props> = ({ history, workers, workerRoles, yearScope
 
   const officialWorkers = useMemo(() => workers.filter(name => !['VISITANTE', 'TRANSMISSÃO'].includes(name)), [workers]);
 
-  const getStats = (dayFullName: string | null, role: 'gate' | 'praise' | 'word') => {
+  const getStats = (dayFullName: string | null, role: 'gate' | 'praise' | 'word' | 'propheticMeeting') => {
     const today = new Date(); today.setHours(12, 0, 0, 0);
     const scopePrefix = yearScope === 'all' ? null : `${yearScope}-`;
     return officialWorkers.map(name => {
       const filtered = history.filter(r => {
         if (dayFullName && r.description !== dayFullName) return false;
+        if (role === 'propheticMeeting' && r.description === 'EBD') return false;
         
         const value = r.roles[role];
         if (!value) return false;
@@ -88,8 +89,8 @@ const WorkerStats: React.FC<Props> = ({ history, workers, workerRoles, yearScope
                     <div key={role} className="border border-slate-100 rounded-3xl overflow-hidden bg-slate-50">
                       <button onClick={() => toggleRole(culto.id, role)} className="w-full px-6 py-5 flex items-center justify-between hover:bg-slate-100 transition-colors">
                         <div className="flex items-center gap-3">
-                          <span className="material-icons text-indigo-500 text-lg">{role === 'gate' ? 'door_front' : role === 'praise' ? 'music_note' : 'record_voice_over'}</span>
-                          <span className="font-black text-[10px] text-slate-500 uppercase tracking-widest">{role === 'gate' ? 'Portão' : role === 'praise' ? 'Louvor' : 'Palavra'}</span>
+                          <span className="material-icons text-indigo-500 text-lg">{role === 'gate' ? 'door_front' : role === 'praise' ? 'music_note' : role === 'propheticMeeting' ? 'forum' : 'record_voice_over'}</span>
+                          <span className="font-black text-[10px] text-slate-500 uppercase tracking-widest">{role === 'gate' ? 'Portão' : role === 'praise' ? 'Louvor' : role === 'propheticMeeting' ? 'Reunião de Culto Profético' : 'Palavra'}</span>
                         </div>
                         <span className={`material-icons text-slate-300 text-sm transition-transform ${isRoleExpanded ? 'rotate-180' : ''}`}>keyboard_arrow_down</span>
                       </button>
