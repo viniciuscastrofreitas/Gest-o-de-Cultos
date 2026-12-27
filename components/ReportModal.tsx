@@ -136,14 +136,14 @@ export const ReportModal: React.FC<Props> = ({
 
     // Background gradient
     const bgGrad = ctx.createLinearGradient(0, 0, width, height);
-    bgGrad.addColorStop(0, '#0f172a');
-    bgGrad.addColorStop(0.5, '#1e1b4b');
-    bgGrad.addColorStop(1, '#020617');
+    bgGrad.addColorStop(0, '#213d44');
+    bgGrad.addColorStop(0.55, '#2c525b');
+    bgGrad.addColorStop(1, '#172c31');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
     // Subtle border
-    ctx.strokeStyle = '#312e81';
+    ctx.strokeStyle = '#35646e';
     ctx.lineWidth = 12;
     ctx.strokeRect(30, 30, width - 60, height - 60);
 
@@ -153,18 +153,18 @@ export const ReportModal: React.FC<Props> = ({
     ctx.font = 'bold 36px Outfit, sans-serif';
     ctx.fillText('IGREJA CRISTÃ MARANATA', width / 2, 110);
 
-    ctx.fillStyle = '#e2e8f0';
+    ctx.fillStyle = '#f8f7f3';
     ctx.font = '900 48px Outfit, sans-serif';
     const dateFormatted = formatDate(currentRecord.date);
     ctx.fillText(`RELATÓRIO DE CULTO • ${dateFormatted}`, width / 2, 180);
 
-    ctx.fillStyle = '#818cf8';
+    ctx.fillStyle = '#8ec0c9';
     ctx.font = 'bold 30px Outfit, sans-serif';
     ctx.fillText(normalizeServiceDescription(currentRecord.date, currentRecord.description).toUpperCase(), width / 2, 230);
 
-    // Decorative line
-    ctx.strokeStyle = '#4338ca';
-    ctx.lineWidth = 2;
+    // Decorative crimson accent line
+    ctx.strokeStyle = '#b41926';
+    ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(100, 270);
     ctx.lineTo(width - 100, 270);
@@ -187,7 +187,7 @@ export const ReportModal: React.FC<Props> = ({
     }
 
     // Attendance Banner
-    ctx.fillStyle = '#1e293b';
+    ctx.fillStyle = '#294e56';
     ctx.beginPath();
     ctx.roundRect(80, 310, width - 160, 110, 24);
     ctx.fill();
@@ -212,7 +212,7 @@ export const ReportModal: React.FC<Props> = ({
 
     // Roles Box
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#1e293b';
+    ctx.fillStyle = '#294e56';
     ctx.beginPath();
     ctx.roundRect(80, 440, width - 160, rolesBoxH, 24);
     ctx.fill();
@@ -254,12 +254,12 @@ export const ReportModal: React.FC<Props> = ({
     }
 
     // Songs Box
-    ctx.fillStyle = '#1e293b';
+    ctx.fillStyle = '#294e56';
     ctx.beginPath();
     ctx.roundRect(80, 670, width - 160, 560, 24);
     ctx.fill();
 
-    ctx.fillStyle = '#818cf8';
+    ctx.fillStyle = '#8ec0c9';
     ctx.font = 'bold 24px Outfit, sans-serif';
     ctx.fillText(`LOUVORES ENTOADOS (${currentRecord.songs.length})`, 120, 715);
 

@@ -8,17 +8,20 @@ import {
 } from './pastoralReportData';
 import { getWorkerRoleMeta } from './workerRoles';
 import { APP_VERSION, DEVELOPER_INFO } from './appInfo';
+import { loadPdfBrandAssets } from './pdfBrandAssets';
 
 const COLORS = {
-  navy: [15, 23, 42] as [number, number, number],
-  slateDark: [30, 41, 59] as [number, number, number],
+  navy: [33, 61, 68] as [number, number, number],          // #213d44 (petróleo profundo)
+  slateDark: [27, 51, 57] as [number, number, number],
   slate: [71, 85, 105] as [number, number, number],
   slateLight: [148, 163, 184] as [number, number, number],
-  border: [226, 232, 240] as [number, number, number],
-  bgSoft: [248, 250, 252] as [number, number, number],
-  bgIndigo: [238, 242, 255] as [number, number, number],
-  indigo: [55, 48, 163] as [number, number, number],
-  indigoMid: [79, 70, 229] as [number, number, number],
+  border: [220, 224, 221] as [number, number, number],
+  bgSoft: [248, 247, 243] as [number, number, number],     // #f8f7f3
+  bgIndigo: [232, 240, 242] as [number, number, number],
+  indigo: [44, 82, 91] as [number, number, number],        // #2c525b (mapa-múndi)
+  indigoMid: [48, 89, 96] as [number, number, number],     // #305960
+  crimson: [180, 25, 38] as [number, number, number],      // #b41926
+  darkred: [139, 0, 0] as [number, number, number],        // #8B0000
   amber: [180, 83, 9] as [number, number, number],
   amberBright: [245, 158, 11] as [number, number, number],
   amberBg: [255, 251, 235] as [number, number, number],
@@ -72,9 +75,10 @@ const drawArcWedge = (
   }
 };
 
-export const generatePastoralPdf = (
+export const generatePastoralPdf = async (
   data: PastoralReportData
-): { doc: jsPDF; fileName: string } => {
+): Promise<{ doc: jsPDF; fileName: string }> => {
+  const brandAssets = await loadPdfBrandAssets();
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const PAGE_W = doc.internal.pageSize.getWidth();
   const PAGE_H = doc.internal.pageSize.getHeight();
@@ -117,7 +121,7 @@ export const generatePastoralPdf = (
     doc.text(safeText(title), MARGIN_X + 11.5, y + 5.9);
 
     y += 10.5;
-    doc.setDrawColor(...COLORS.amberBright);
+    doc.setDrawColor(...COLORS.crimson);
     doc.setLineWidth(0.55);
     doc.line(MARGIN_X, y, MARGIN_X + CONTENT_W, y);
     y += 3.5;
@@ -254,8 +258,45 @@ export const generatePastoralPdf = (
   // ======================== FOLHA 1: VISÃO GERAL (LEITURA EM 1 MINUTO) ========================
   doc.setFillColor(...COLORS.navy);
   doc.rect(0, 0, PAGE_W, 56, 'F');
-  doc.setFillColor(...COLORS.amberBright);
+  if (brandAssets.pastoralBanner) {
+    try {
+      doc.addImage(brandAssets.pastoralBanner, 'JPEG', 0, 0, PAGE_W, 56);
+    } catch {
+      // Fallback silencioso: mantém fundo sólido #03223f
+    }
+  }
+  doc.setFillColor(...COLORS.crimson);
   doc.rect(0, 56, PAGE_W, 2.2, 'F');
+
+  // Selo oficial com a logo transparente "im" em alta resolução à direita
+  if (brandAssets.logo?.dataUrl) {
+    try {
+      const badgeW = 44;
+      const badgeH = 16;
+      const badgeX = PAGE_W - MARGIN_X - badgeW;
+      const badgeY = 19;
+      doc.setFillColor(...COLORS.bgSoft);
+      doc.roundedRect(badgeX, badgeY, badgeW, badgeH, 2.5, 2.5, 'F');
+      doc.setFillColor(...COLORS.crimson);
+      doc.rect(badgeX + 2.5, badgeY + badgeH - 1.1, badgeW - 5, 0.7, 'F');
+
+      const padX = 3.2;
+      const padY = 2.4;
+      const maxW = badgeW - padX * 2;
+      const maxH = badgeH - padY * 2 - 0.8;
+      let drawW = maxW;
+      let drawH = drawW / Math.max(0.2, brandAssets.logo.aspectRatio);
+      if (drawH > maxH) {
+        drawH = maxH;
+        drawW = drawH * brandAssets.logo.aspectRatio;
+      }
+      const lx = badgeX + (badgeW - drawW) / 2;
+      const ly = badgeY + (badgeH - 0.8 - drawH) / 2;
+      doc.addImage(brandAssets.logo.dataUrl, 'PNG', lx, ly, drawW, drawH);
+    } catch {
+      // Fallback silencioso caso a imagem não possa ser incorporada
+    }
+  }
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.2);
@@ -264,7 +305,7 @@ export const generatePastoralPdf = (
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
-  doc.setTextColor(203, 213, 225);
+  doc.setTextColor(225, 232, 240);
   doc.text(churchTitle, MARGIN_X, 22.5);
 
   doc.setFont('helvetica', 'bold');
@@ -274,11 +315,11 @@ export const generatePastoralPdf = (
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
-  doc.setTextColor(226, 232, 240);
+  doc.setTextColor(235, 240, 245);
   doc.text(safeText(`Período: ${periodLabel}`), MARGIN_X, 42.5);
 
   doc.setFontSize(7.8);
-  doc.setTextColor(148, 163, 184);
+  doc.setTextColor(186, 204, 224);
   doc.text(
     safeText(`Coletânea de referência: ${data.options.primaryEdition}  |  Emitido em ${generatedLabel}`),
     MARGIN_X,

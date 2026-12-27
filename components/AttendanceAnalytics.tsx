@@ -821,7 +821,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
       )}
 
       {/* Barra de Filtros */}
-      <div className="bg-[#1e293b] p-5 rounded-3xl border border-white/5 shadow-xl space-y-4">
+      <div className="bg-[#294e56] p-5 rounded-3xl border border-white/5 shadow-xl space-y-4">
         <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
           {/* Período */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 custom-scrollbar">
@@ -930,7 +930,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
               placeholder="Buscar por data ou tipo..."
-              className="w-full pl-9 pr-4 py-2 bg-slate-900/60 border border-white/10 rounded-xl text-white text-xs font-bold placeholder:text-slate-500 outline-none focus:border-indigo-500"
+              className="w-full pl-9 pr-4 py-2 bg-[#213d44]/60 border border-white/10 rounded-xl text-white text-xs font-bold placeholder:text-slate-500 outline-none focus:border-indigo-500"
             />
           </div>
         </div>
@@ -940,7 +940,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
       {activeView !== 'gifts' && (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Média por Culto */}
-        <div className="bg-[#1e293b] p-6 rounded-3xl border border-white/5 shadow-xl relative overflow-hidden group">
+        <div className="bg-[#294e56] p-6 rounded-3xl border border-white/5 shadow-xl relative overflow-hidden group">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Média por Culto</span>
             <div className="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center">
@@ -956,7 +956,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
         </div>
 
         {/* Membros vs Visitantes */}
-        <div className="bg-[#1e293b] p-6 rounded-3xl border border-white/5 shadow-xl relative overflow-hidden group">
+        <div className="bg-[#294e56] p-6 rounded-3xl border border-white/5 shadow-xl relative overflow-hidden group">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Membros / Visitantes</span>
             <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
@@ -976,7 +976,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
         </div>
 
         {/* Maior Público (Recorde) */}
-        <div className="bg-[#1e293b] p-6 rounded-3xl border border-white/5 shadow-xl relative overflow-hidden group">
+        <div className="bg-[#294e56] p-6 rounded-3xl border border-white/5 shadow-xl relative overflow-hidden group">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Maior Público</span>
             <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center">
@@ -994,7 +994,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
         </div>
 
         {/* Cultos com Frequência */}
-        <div className="bg-[#1e293b] p-6 rounded-3xl border border-white/5 shadow-xl relative overflow-hidden group">
+        <div className="bg-[#294e56] p-6 rounded-3xl border border-white/5 shadow-xl relative overflow-hidden group">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Cultos Registrados</span>
             <div className="w-8 h-8 rounded-xl bg-violet-500/10 text-violet-400 flex items-center justify-center">
@@ -1018,7 +1018,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
         <div className="space-y-8">
           {/* Resumo compacto de Dons Espirituais */}
           {giftsStats.informedCount > 0 && (
-            <div className="bg-[#1e293b] px-6 py-4 rounded-2xl border border-violet-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="bg-[#294e56] px-6 py-4 rounded-2xl border border-violet-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-violet-500/15 text-violet-300 flex items-center justify-center shrink-0">
                   <span className="material-icons text-lg">auto_awesome</span>
@@ -1044,7 +1044,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           )}
 
           {/* Gráfico Visual de Evolução Temporal */}
-          <div className="bg-[#1e293b] p-7 rounded-3xl border border-white/5 shadow-2xl">
+          <div className="bg-[#294e56] p-7 rounded-3xl border border-white/5 shadow-2xl">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
               <div>
                 <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2">
@@ -1070,7 +1070,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
             </div>
 
             {validDataList.length === 0 ? (
-              <div className="text-center py-16 bg-slate-900/40 rounded-2xl border border-dashed border-white/5">
+              <div className="text-center py-16 bg-[#213d44]/40 rounded-2xl border border-dashed border-white/5">
                 <span className="material-icons text-slate-500 text-4xl mb-2">bar_chart</span>
                 <p className="text-slate-400 font-black text-xs uppercase tracking-widest">Nenhum dado de frequência no período selecionado</p>
                 <p className="text-slate-500 text-[10px] mt-1">Importe uma planilha Excel acima ou preencha a presença ao cadastrar/editar cultos.</p>
@@ -1142,7 +1142,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           {/* Grids de Comparações: Médias por Dia e Detalhes da EBD */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             {/* Médias por Dia da Semana / Tipo de Culto */}
-            <div className="bg-[#1e293b] p-7 rounded-3xl border border-white/5 shadow-2xl flex flex-col justify-between">
+            <div className="bg-[#294e56] p-7 rounded-3xl border border-white/5 shadow-2xl flex flex-col justify-between">
               <div>
                 <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2 mb-1">
                   <span className="material-icons text-amber-400 text-lg">calendar_month</span>
@@ -1161,7 +1161,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
                       const percent = Math.round((cat.avgTotal / maxAvg) * 100);
 
                       return (
-                        <div key={cat.label} className="p-4 bg-slate-900/40 rounded-2xl border border-white/5 space-y-2">
+                        <div key={cat.label} className="p-4 bg-[#213d44]/40 rounded-2xl border border-white/5 space-y-2">
                           <div className="flex justify-between items-center">
                             <div className="flex items-center gap-2.5">
                               <span className="material-icons text-sm text-slate-400">{cat.icon}</span>
@@ -1199,7 +1199,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
             </div>
 
             {/* Painel EBD: Adultos vs CIAS */}
-            <div className="bg-[#1e293b] p-7 rounded-3xl border border-white/5 shadow-2xl flex flex-col justify-between">
+            <div className="bg-[#294e56] p-7 rounded-3xl border border-white/5 shadow-2xl flex flex-col justify-between">
               <div>
                 <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2 mb-1">
                   <span className="material-icons text-emerald-400 text-lg">school</span>
@@ -1212,7 +1212,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
                 {ebdBreakdown ? (
                   <div className="space-y-6">
                     {/* Barra de Comparação Visual */}
-                    <div className="p-5 bg-slate-900/40 rounded-2xl border border-white/5 space-y-3">
+                    <div className="p-5 bg-[#213d44]/40 rounded-2xl border border-white/5 space-y-3">
                       <div className="flex justify-between text-xs font-black">
                         <span className="text-indigo-300 uppercase tracking-wider">Adultos: {ebdBreakdown.adultsPercent}% ({ebdBreakdown.avgAdults} méd.)</span>
                         <span className="text-rose-300 uppercase tracking-wider">CIAS: {ebdBreakdown.ciasPercent}% ({ebdBreakdown.avgCias} méd.)</span>
@@ -1236,18 +1236,18 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
 
                     {/* Destaques EBD */}
                     <div className="grid grid-cols-2 gap-4">
-                      <div className="p-4 bg-slate-900/30 rounded-2xl border border-white/5">
+                      <div className="p-4 bg-[#213d44]/30 rounded-2xl border border-white/5">
                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider block mb-1">Aulas Realizadas</span>
                         <span className="text-xl font-black text-white">{ebdBreakdown.count} domingos</span>
                       </div>
-                      <div className="p-4 bg-slate-900/30 rounded-2xl border border-white/5">
+                      <div className="p-4 bg-[#213d44]/30 rounded-2xl border border-white/5">
                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider block mb-1">Visitantes na EBD</span>
                         <span className="text-xl font-black text-emerald-400">+{ebdBreakdown.totalAdultVisitors + ebdBreakdown.totalCiasVisitors}</span>
                       </div>
                     </div>
                   </div>
                 ) : (
-                  <div className="text-center py-12 bg-slate-900/40 rounded-2xl border border-dashed border-white/5">
+                  <div className="text-center py-12 bg-[#213d44]/40 rounded-2xl border border-dashed border-white/5">
                     <p className="text-slate-400 font-black text-xs uppercase tracking-widest">Nenhuma EBD registrada no filtro</p>
                     <p className="text-slate-500 text-[10px] mt-1">Ao lançar a EBD, preencha os campos de Adultos e CIAS.</p>
                   </div>
@@ -1268,7 +1268,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
         <div className="space-y-8">
           {/* KPIs de Dons Espirituais */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-[#1e293b] p-6 rounded-3xl border border-white/5 shadow-xl">
+            <div className="bg-[#294e56] p-6 rounded-3xl border border-white/5 shadow-xl">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total de Dons</span>
                 <div className="w-8 h-8 rounded-xl bg-violet-500/15 text-violet-300 flex items-center justify-center">
@@ -1283,7 +1283,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
               </p>
             </div>
 
-            <div className="bg-[#1e293b] p-6 rounded-3xl border border-white/5 shadow-xl">
+            <div className="bg-[#294e56] p-6 rounded-3xl border border-white/5 shadow-xl">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Cultos com Dons</span>
                 <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-300 flex items-center justify-center">
@@ -1298,7 +1298,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
               </p>
             </div>
 
-            <div className="bg-[#1e293b] p-6 rounded-3xl border border-white/5 shadow-xl">
+            <div className="bg-[#294e56] p-6 rounded-3xl border border-white/5 shadow-xl">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Média c/ Dons</span>
                 <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-300 flex items-center justify-center">
@@ -1313,7 +1313,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
               </p>
             </div>
 
-            <div className="bg-[#1e293b] p-6 rounded-3xl border border-white/5 shadow-xl">
+            <div className="bg-[#294e56] p-6 rounded-3xl border border-white/5 shadow-xl">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Média Geral</span>
                 <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center">
@@ -1330,7 +1330,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           </div>
 
           {giftsStats.informedCount === 0 ? (
-            <div className="bg-[#1e293b] p-12 rounded-3xl border border-dashed border-violet-500/25 text-center space-y-2">
+            <div className="bg-[#294e56] p-12 rounded-3xl border border-dashed border-violet-500/25 text-center space-y-2">
               <span className="material-icons text-violet-400/60 text-5xl">auto_awesome</span>
               <p className="text-sm font-black text-white uppercase tracking-wider">
                 Nenhum registro de Dons Espirituais neste período
@@ -1342,7 +1342,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           ) : (
             <>
               {/* Gráfico de Evolução Mensal de Dons e Frequência */}
-              <div className="bg-[#1e293b] p-7 rounded-3xl border border-white/5 shadow-2xl">
+              <div className="bg-[#294e56] p-7 rounded-3xl border border-white/5 shadow-2xl">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
                   <div>
                     <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2">
@@ -1354,7 +1354,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
                     </p>
                   </div>
 
-                  <div className="flex items-center bg-slate-900/60 p-1 rounded-xl border border-white/5">
+                  <div className="flex items-center bg-[#213d44]/60 p-1 rounded-xl border border-white/5">
                     <button
                       onClick={() => setGiftsChartMetric('total')}
                       className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${
@@ -1426,7 +1426,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
 
               {/* Divisão por Dia de Culto + Lista de Cultos com Dons */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                <div className="bg-[#1e293b] p-7 rounded-3xl border border-white/5 shadow-2xl">
+                <div className="bg-[#294e56] p-7 rounded-3xl border border-white/5 shadow-2xl">
                   <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2 mb-1">
                     <span className="material-icons text-violet-400 text-lg">calendar_month</span>
                     Dons por Tipo de Culto
@@ -1465,7 +1465,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
                   </div>
                 </div>
 
-                <div className="bg-[#1e293b] p-7 rounded-3xl border border-white/5 shadow-2xl">
+                <div className="bg-[#294e56] p-7 rounded-3xl border border-white/5 shadow-2xl">
                   <h3 className="text-base font-black text-white uppercase tracking-wider flex items-center gap-2 mb-1">
                     <span className="material-icons text-violet-400 text-lg">history</span>
                     Cultos com Dons ({giftsStats.recordsWithGifts.length})
@@ -1515,7 +1515,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
         </div>
       ) : (
         /* Visualização em Lista / Tabela */
-        <div className="bg-[#1e293b] rounded-3xl border border-white/5 shadow-2xl overflow-hidden">
+        <div className="bg-[#294e56] rounded-3xl border border-white/5 shadow-2xl overflow-hidden">
           <div className="p-6 border-b border-white/5 flex justify-between items-center">
             <div>
               <h3 className="text-base font-black text-white uppercase tracking-wider">Histórico Detalhado de Presença e Dons</h3>
@@ -1526,7 +1526,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-900/60 border-b border-white/5 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em]">
+                <tr className="bg-[#213d44]/60 border-b border-white/5 text-[9px] font-black text-slate-400 uppercase tracking-[0.2em]">
                   <th className="py-4 px-6">Data</th>
                   <th className="py-4 px-6">Tipo / Culto</th>
                   <th className="py-4 px-6 text-center">Membros</th>
@@ -1588,7 +1588,7 @@ const AttendanceAnalytics: React.FC<Props> = ({ history, yearScope = 'all', onUp
                         </td>
                         <td className="py-4 px-6 text-center tabular-nums">
                           {item.hasData ? (
-                            <span className="text-sm font-black text-white bg-slate-900/60 px-3 py-1 rounded-xl border border-white/5">
+                            <span className="text-sm font-black text-white bg-[#213d44]/60 px-3 py-1 rounded-xl border border-white/5">
                               {item.grandTotal}
                             </span>
                           ) : (

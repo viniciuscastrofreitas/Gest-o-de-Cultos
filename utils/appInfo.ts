@@ -12,7 +12,7 @@ export interface ChangelogRelease {
   items: ReleaseNoteItem[];
 }
 
-export const APP_VERSION = '2.2.0';
+export const APP_VERSION = '2.3.0';
 export const APP_LAST_SEEN_KEY = 'gestao_culto_last_seen_version';
 
 export const DEVELOPER_INFO = {
@@ -28,6 +28,34 @@ export const DEVELOPER_INFO = {
  * Ao lançar uma nova versão, atualize APP_VERSION acima e adicione um item aqui.
  */
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '2.3.0',
+    date: 'Dezembro/2026',
+    headline: 'Nova Identidade Visual Oficial no App e nos PDFs',
+    items: [
+      {
+        icon: 'palette',
+        title: 'Paleta Institucional (Visual Misto)',
+        badge: 'Novo',
+        description:
+          'O aplicativo agora adota os tons petróleo da textura do mapa-múndi (#213d44, #294e56 e #2c525b) como cor principal, marfim claro (#f8f7f3 e #f5f5f5) nos cartões de leitura e detalhes sutis em carmesim (#b41926).',
+      },
+      {
+        icon: 'verified',
+        title: 'Logotipo Oficial Transparente e Textura de Mapa',
+        badge: 'Novo',
+        description:
+          'O menu lateral, o cabeçalho, a tela inicial e os banners principais agora exibem a nova logo em alta resolução com fundo transparente e proporção ideal sobre a textura de mapa-múndi.',
+      },
+      {
+        icon: 'picture_as_pdf',
+        title: 'Relatório Pastoral e Manual em PDF Atualizados',
+        badge: 'Atualizado',
+        description:
+          'Os dois PDFs ganharam capas e cabeçalhos com a nova identidade visual, selo oficial da igreja e divisórias em carmesim — prontos para apresentar ou imprimir.',
+      },
+    ],
+  },
   {
     version: '2.2.0',
     date: 'Dezembro/2026',
@@ -101,3 +129,15 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
 ];
 
 export const getLatestRelease = (): ChangelogRelease => CHANGELOG_RELEASES[0];
+
+/**
+ * Retorna todas as versões lançadas desde a última versão vista pelo usuário.
+ * Se nunca viu nenhuma ou se a versão não estiver mais na lista, retorna o histórico completo.
+ */
+export const getReleasesSince = (lastSeenVersion: string | null): ChangelogRelease[] => {
+  if (!lastSeenVersion) return CHANGELOG_RELEASES;
+  const idx = CHANGELOG_RELEASES.findIndex((r) => r.version === lastSeenVersion);
+  if (idx === -1) return CHANGELOG_RELEASES;
+  if (idx === 0) return [CHANGELOG_RELEASES[0]];
+  return CHANGELOG_RELEASES.slice(0, idx);
+};

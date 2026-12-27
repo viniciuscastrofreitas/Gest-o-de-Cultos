@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { APP_VERSION, DEVELOPER_INFO } from './appInfo';
+import { loadPdfBrandAssets } from './pdfBrandAssets';
 
 export interface UserManualPdfOptions {
   churchName?: string;
@@ -14,18 +15,20 @@ export interface UserManualPdfOptions {
 type RGB = [number, number, number];
 
 const COLORS = {
-  navy: [15, 23, 42] as RGB,
-  navyLight: [30, 41, 59] as RGB,
-  slateDark: [30, 41, 59] as RGB,
+  navy: [33, 61, 68] as RGB,           // #213d44 (petróleo profundo)
+  navyLight: [41, 78, 86] as RGB,      // #294e56 (oceano do mapa)
+  slateDark: [27, 51, 57] as RGB,
   slate: [71, 85, 105] as RGB,
   slateMuted: [100, 116, 139] as RGB,
   slateLight: [148, 163, 184] as RGB,
-  border: [226, 232, 240] as RGB,
-  bgSoft: [248, 250, 252] as RGB,
-  bgIndigo: [238, 242, 255] as RGB,
-  indigo: [55, 48, 163] as RGB,
-  indigoMid: [79, 70, 229] as RGB,
-  indigoBright: [99, 102, 241] as RGB,
+  border: [220, 224, 221] as RGB,
+  bgSoft: [248, 247, 243] as RGB,      // #f8f7f3
+  bgIndigo: [232, 240, 242] as RGB,
+  indigo: [44, 82, 91] as RGB,         // #2c525b (mapa-múndi)
+  indigoMid: [48, 89, 96] as RGB,      // #305960
+  indigoBright: [63, 118, 128] as RGB, // #3f7680
+  crimson: [180, 25, 38] as RGB,       // #b41926
+  darkred: [139, 0, 0] as RGB,         // #8B0000
   emerald: [4, 120, 87] as RGB,
   emeraldBright: [16, 185, 129] as RGB,
   emeraldBg: [236, 253, 245] as RGB,
@@ -80,9 +83,10 @@ interface TabGuideData {
   diagram?: 'novoCulto' | 'aprendizado' | 'repeticao' | 'cargos';
 }
 
-export const generateUserManualPdf = (
+export const generateUserManualPdf = async (
   options: UserManualPdfOptions = {}
-): { doc: jsPDF; fileName: string } => {
+): Promise<{ doc: jsPDF; fileName: string }> => {
+  const brandAssets = await loadPdfBrandAssets();
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const PAGE_W = doc.internal.pageSize.getWidth();
   const PAGE_H = doc.internal.pageSize.getHeight();
@@ -145,7 +149,7 @@ export const generateUserManualPdf = (
     doc.text(safeText(title), MARGIN_X + 12.5, y + 6.0);
 
     y += 10.8;
-    doc.setDrawColor(...COLORS.amberBright);
+    doc.setDrawColor(...COLORS.crimson);
     doc.setLineWidth(0.65);
     doc.line(MARGIN_X, y, MARGIN_X + CONTENT_W, y);
     y += 3.5;
@@ -174,20 +178,59 @@ export const generateUserManualPdf = (
   doc.setFillColor(...COLORS.navy);
   doc.rect(0, 0, PAGE_W, 134, 'F');
 
-  // Elementos geométricos sutis na capa
-  doc.setFillColor(24, 38, 74);
-  doc.circle(PAGE_W - 18, 28, 42, 'F');
-  doc.setFillColor(35, 50, 102);
-  doc.circle(PAGE_W - 6, 118, 30, 'F');
-  doc.setFillColor(22, 34, 62);
-  doc.circle(16, 128, 22, 'F');
+  if (brandAssets.manualBanner) {
+    try {
+      doc.addImage(brandAssets.manualBanner, 'JPEG', 0, 0, PAGE_W, 134);
+    } catch {
+      // Fallback com formas geométricas sutis sobre tom petróleo
+      doc.setFillColor(41, 78, 86);
+      doc.circle(PAGE_W - 18, 28, 42, 'F');
+      doc.setFillColor(48, 89, 96);
+      doc.circle(PAGE_W - 6, 118, 30, 'F');
+    }
+  } else {
+    doc.setFillColor(41, 78, 86);
+    doc.circle(PAGE_W - 18, 28, 42, 'F');
+    doc.setFillColor(48, 89, 96);
+    doc.circle(PAGE_W - 6, 118, 30, 'F');
+  }
 
-  // Barra dourada lateral
-  doc.setFillColor(...COLORS.amberBright);
+  // Barra vertical carmesim oficial da marca
+  doc.setFillColor(...COLORS.crimson);
   doc.rect(MARGIN_X, 24, 3.2, 74, 'F');
 
+  // Selo oficial com a logo transparente "im" em alta resolução no canto superior direito
+  if (brandAssets.logo?.dataUrl) {
+    try {
+      const badgeW = 46;
+      const badgeH = 17;
+      const badgeX = PAGE_W - MARGIN_X - badgeW;
+      const badgeY = 23.5;
+      doc.setFillColor(...COLORS.bgSoft);
+      doc.roundedRect(badgeX, badgeY, badgeW, badgeH, 2.5, 2.5, 'F');
+      doc.setFillColor(...COLORS.crimson);
+      doc.rect(badgeX + 2.5, badgeY + badgeH - 1.1, badgeW - 5, 0.7, 'F');
+
+      const padX = 3.2;
+      const padY = 2.4;
+      const maxW = badgeW - padX * 2;
+      const maxH = badgeH - padY * 2 - 0.8;
+      let drawW = maxW;
+      let drawH = drawW / Math.max(0.2, brandAssets.logo.aspectRatio);
+      if (drawH > maxH) {
+        drawH = maxH;
+        drawW = drawH * brandAssets.logo.aspectRatio;
+      }
+      const lx = badgeX + (badgeW - drawW) / 2;
+      const ly = badgeY + (badgeH - 0.8 - drawH) / 2;
+      doc.addImage(brandAssets.logo.dataUrl, 'PNG', lx, ly, drawW, drawH);
+    } catch {
+      // Fallback silencioso
+    }
+  }
+
   // Selo superior
-  doc.setFillColor(...COLORS.indigoMid);
+  doc.setFillColor(...COLORS.indigo);
   doc.roundedRect(MARGIN_X + 8.5, 25, 76, 7.2, 2, 2, 'F');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
@@ -210,13 +253,13 @@ export const generateUserManualPdf = (
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
-  doc.setTextColor(199, 210, 254);
+  doc.setTextColor(198, 222, 226);
   doc.text('Aplicativo Gestão de Culto', MARGIN_X + 8.5, 67.5);
 
   // Subtítulo descritivo
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.setTextColor(203, 213, 225);
+  doc.setTextColor(228, 236, 238);
   const coverSubLines = doc.splitTextToSize(
     safeText(
       'Guia didático, ilustrado e passo a passo para você e sua equipe aproveitarem todos os recursos: registro de cultos, louvores, frequência, escalas, relatórios e segurança dos dados.'
@@ -226,7 +269,7 @@ export const generateUserManualPdf = (
   doc.text(coverSubLines, MARGIN_X + 8.5, 79);
 
   // Faixa inferior da capa com resumo rápido
-  doc.setFillColor(30, 41, 59);
+  doc.setFillColor(23, 44, 49);
   doc.roundedRect(MARGIN_X + 8.5, 106, CONTENT_W - 16, 15, 2.5, 2.5, 'F');
   const coverStats: { label: string; value: string }[] = [
     { label: 'VERSÃO DO APP', value: `v${APP_VERSION}` },
@@ -238,13 +281,13 @@ export const generateUserManualPdf = (
   coverStats.forEach((st, idx) => {
     const sx = MARGIN_X + 8.5 + idx * statW;
     if (idx > 0) {
-      doc.setDrawColor(51, 65, 85);
+      doc.setDrawColor(63, 118, 128);
       doc.setLineWidth(0.3);
       doc.line(sx, 109, sx, 118);
     }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.4);
-    doc.setTextColor(...COLORS.slateLight);
+    doc.setTextColor(178, 207, 212);
     doc.text(st.label, sx + statW / 2, 111.3, { align: 'center' });
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.8);
@@ -252,8 +295,8 @@ export const generateUserManualPdf = (
     doc.text(st.value, sx + statW / 2, 117.2, { align: 'center' });
   });
 
-  // Faixa de destaque âmbar no rodapé do banner
-  doc.setFillColor(...COLORS.amberBright);
+  // Faixa de destaque carmesim no rodapé da capa
+  doc.setFillColor(...COLORS.crimson);
   doc.rect(0, 134, PAGE_W, 1.8, 'F');
 
   // Espaço do Sumário (será preenchido ao final com os números de página reais!)
@@ -1232,7 +1275,7 @@ export const generateUserManualPdf = (
   y += 4;
   doc.setFillColor(...COLORS.navy);
   doc.roundedRect(MARGIN_X, y, CONTENT_W, 22, 3, 3, 'F');
-  doc.setFillColor(...COLORS.amberBright);
+  doc.setFillColor(...COLORS.crimson);
   doc.rect(MARGIN_X, y, 2.8, 22, 'F');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);

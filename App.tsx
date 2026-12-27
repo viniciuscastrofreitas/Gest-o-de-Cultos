@@ -35,7 +35,15 @@ import {
 import { parseLocalDate, toLocalDateString, normalizeServiceDescription } from './utils/dateUtils';
 import { mergeAppData, normalizeHistoryRecords } from './utils/syncMerge';
 import WhatsNewModal from './components/WhatsNewModal';
-import { APP_LAST_SEEN_KEY, APP_VERSION, DEVELOPER_INFO, getLatestRelease } from './utils/appInfo';
+import {
+  APP_LAST_SEEN_KEY,
+  APP_VERSION,
+  CHANGELOG_RELEASES,
+  ChangelogRelease,
+  DEVELOPER_INFO,
+  getReleasesSince,
+} from './utils/appInfo';
+import { ICM_LOGO_URL, ICM_MAP_TEXTURE_URL } from './utils/pdfBrandAssets';
 
 const computePersistentSignature = (data: {
   history: ServiceRecord[];
@@ -116,6 +124,7 @@ const App: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showWhatsNew, setShowWhatsNew] = useState(false);
+  const [whatsNewReleases, setWhatsNewReleases] = useState<ChangelogRelease[]>(CHANGELOG_RELEASES);
   const [user, setUser] = useState<any>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'synced' | 'syncing' | 'local' | 'error'>('local');
@@ -627,12 +636,13 @@ const App: React.FC = () => {
     }
   }, [user, isLoading, hasCheckedCloud, isOffline, syncWithCloud]);
 
-  // Exibe resumo de novidades apenas na primeira abertura após cada nova versão
+  // Exibe resumo de novidades com todas as atualizações desde a última abertura do usuário
   useEffect(() => {
     if (isLoading) return;
     try {
       const lastSeen = localStorage.getItem(APP_LAST_SEEN_KEY);
       if (lastSeen !== APP_VERSION) {
+        setWhatsNewReleases(getReleasesSince(lastSeen));
         setShowWhatsNew(true);
       }
     } catch {
@@ -1046,10 +1056,13 @@ const App: React.FC = () => {
         : 'Erro Conexão';
 
     return (
-      <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
-        <div className="w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-br from-indigo-600 via-indigo-700 to-slate-900 rounded-2xl shadow-lg shadow-indigo-900/40 flex items-center justify-center p-1 border border-white/10 shrink-0 relative overflow-hidden group">
-          <div className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity"></div>
-          <span className="material-icons text-white text-xl sm:text-2xl drop-shadow-md">assignment</span>
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <div className="h-9 sm:h-10 px-2.5 py-1.5 bg-[#f8f7f3] rounded-xl shadow-lg shadow-black/20 flex items-center justify-center border border-white/30 border-b-2 border-b-[#b41926] shrink-0">
+          <img
+            src={ICM_LOGO_URL}
+            alt="Logo Igreja Cristã Maranata"
+            className="h-full w-auto max-w-[78px] sm:max-w-[96px] object-contain select-none pointer-events-none"
+          />
         </div>
         <div className="flex flex-col min-w-0 flex-1">
           {isEditingChurchName ? (
@@ -1112,22 +1125,32 @@ const App: React.FC = () => {
   );
 
   if (isLoading) return (
-    <div className="min-h-screen bg-[#0f172a] flex flex-col items-center justify-center text-white p-10 animate-fadeIn relative overflow-hidden">
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-indigo-500/10 blur-[120px] rounded-full pointer-events-none"></div>
-      <div className="relative mb-12 flex flex-col items-center">
-        <div className="w-24 h-24 bg-gradient-to-br from-indigo-600 via-indigo-700 to-slate-900 rounded-3xl shadow-[0_20px_50px_rgba(79,70,229,0.35)] flex items-center justify-center p-4 relative z-10 animate-pulse border border-white/10">
-          <span className="material-icons text-white text-5xl">assignment</span>
+    <div className="min-h-screen bg-[#213d44] flex flex-col items-center justify-center text-white p-10 animate-fadeIn relative overflow-hidden">
+      <img
+        src={ICM_MAP_TEXTURE_URL}
+        alt=""
+        aria-hidden="true"
+        className="absolute inset-0 w-full h-full object-cover opacity-50 pointer-events-none select-none"
+      />
+      <div className="absolute inset-0 bg-gradient-to-b from-[#213d44]/55 via-[#213d44]/35 to-[#172c31]/75 pointer-events-none" />
+      <div className="relative mb-10 flex flex-col items-center z-10">
+        <div className="w-64 h-24 bg-[#f8f7f3] rounded-3xl shadow-2xl flex items-center justify-center px-6 py-4 border border-white/35 border-b-4 border-b-[#b41926] animate-pulse">
+          <img
+            src={ICM_LOGO_URL}
+            alt="Logo Igreja Cristã Maranata"
+            className="w-full h-full object-contain select-none"
+          />
         </div>
       </div>
       <div className="flex flex-col items-center gap-5 max-w-xs w-full relative z-10">
         <div className="text-center">
-          <h2 className="font-black tracking-[0.3em] text-[10px] uppercase text-slate-400 mb-1">{churchName}</h2>
-          <p className="text-[8px] font-black text-slate-600 uppercase tracking-[0.4em]">Gestão Eclesiástica</p>
+          <h2 className="font-black tracking-[0.3em] text-[10px] uppercase text-[#f8f7f3]/80 mb-1">{churchName}</h2>
+          <p className="text-[8px] font-black text-slate-400 uppercase tracking-[0.4em]">Gestão Eclesiástica</p>
         </div>
-        <div className="w-full h-1 bg-white/5 rounded-full overflow-hidden relative">
-          <div className="h-full bg-gradient-to-r from-indigo-600 to-indigo-400 w-1/2 rounded-full animate-loading-bar shadow-[0_0_10px_rgba(79,70,229,0.5)]"></div>
+        <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden relative">
+          <div className="h-full bg-gradient-to-r from-[#2c525b] via-[#b41926] to-[#2c525b] w-1/2 rounded-full animate-loading-bar"></div>
         </div>
-        <p className="font-black tracking-[0.15em] text-[9px] uppercase text-indigo-400/80 animate-pulse h-4">{loadingStatus}</p>
+        <p className="font-black tracking-[0.15em] text-[9px] uppercase text-[#8ec0c9] animate-pulse h-4">{loadingStatus}</p>
       </div>
       <style>{`
         @keyframes loading-bar {
@@ -1141,55 +1164,70 @@ const App: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#0f172a] flex flex-col md:flex-row">
-      <aside className="hidden md:flex w-80 bg-[#1e293b] flex-col sticky top-0 h-screen shadow-2xl z-[150] border-r border-white/5">
-        <div className="p-10 border-b border-white/5">
-          <AppBrand />
-        </div>
-        <UserHeader />
-        <div className="px-10 py-3 border-b border-white/5 flex items-center justify-between">
-          <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Aplicativo PWA</span>
-          <PWAInstallButton variant="header" />
-        </div>
-        <nav className="flex-1 py-6 overflow-y-auto custom-scrollbar">
-          {menuItems.map(item => (
-            <button 
-              key={item.id} 
-              onClick={() => handleTabChange(item.id)} 
-              className={`w-full flex items-center justify-between gap-5 px-10 py-5 transition-all duration-300 border-l-4 ${activeTab === item.id ? 'bg-indigo-600/10 border-indigo-500 text-white font-black' : 'border-transparent text-slate-500 hover:text-white/60 hover:bg-white/5'}`}
-            >
-              <div className="flex items-center gap-5">
-                <span className="material-icons text-xl">{item.icon}</span>
-                <span className="text-[11px] uppercase font-black tracking-widest">{item.label}</span>
-              </div>
-              {item.id === 'new' && todaySpecial && (
-                <div className={`flex items-center gap-1.5 ${todaySpecial.color} animate-pulse`}>
-                  <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
-                  <span className="text-[8px] font-black uppercase tracking-tighter">{todaySpecial.name}</span>
+    <div className="min-h-screen bg-[#213d44] flex flex-col md:flex-row">
+      <aside className="hidden md:flex w-80 bg-[#213d44] flex-col sticky top-0 h-screen shadow-2xl z-[150] border-r border-white/10 relative overflow-hidden">
+        <img
+          src={ICM_MAP_TEXTURE_URL}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover opacity-55 pointer-events-none select-none"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#213d44]/50 via-[#213d44]/35 to-[#172c31]/75 pointer-events-none" />
+        <div className="relative z-10 flex flex-col h-full">
+          <div className="p-8 border-b border-white/10">
+            <AppBrand />
+          </div>
+          <UserHeader />
+          <div className="px-10 py-3 border-b border-white/10 flex items-center justify-between">
+            <span className="text-[9px] font-black text-slate-300/80 uppercase tracking-widest">Aplicativo PWA</span>
+            <PWAInstallButton variant="header" />
+          </div>
+          <nav className="flex-1 py-4 overflow-y-auto custom-scrollbar">
+            {menuItems.map(item => (
+              <button 
+                key={item.id} 
+                onClick={() => handleTabChange(item.id)} 
+                className={`w-full flex items-center justify-between gap-5 px-9 py-4 transition-all duration-300 border-l-4 ${activeTab === item.id ? 'bg-[#2c525b]/80 border-[#b41926] text-white font-black shadow-inner' : 'border-transparent text-slate-300/70 hover:text-white hover:bg-white/5'}`}
+              >
+                <div className="flex items-center gap-4">
+                  <span className={`material-icons text-xl ${activeTab === item.id ? 'text-[#f8f7f3]' : ''}`}>{item.icon}</span>
+                  <span className="text-[11px] uppercase font-black tracking-widest text-left">{item.label}</span>
                 </div>
-              )}
-            </button>
-          ))}
-        </nav>
-        <div className="px-8 py-4 border-t border-white/5 bg-slate-900/40">
-          <p className="text-[9px] font-black uppercase tracking-widest text-slate-500">
-            Versão v{APP_VERSION}
-          </p>
-          <p className="text-[10px] font-bold text-slate-300 truncate mt-0.5">
-            {DEVELOPER_INFO.name}
-          </p>
+                {item.id === 'new' && todaySpecial && (
+                  <div className={`flex items-center gap-1.5 ${todaySpecial.color} animate-pulse shrink-0`}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
+                    <span className="text-[8px] font-black uppercase tracking-tighter">{todaySpecial.name}</span>
+                  </div>
+                )}
+              </button>
+            ))}
+          </nav>
+          <div className="px-8 py-4 border-t border-white/10 bg-[#172c31]/70">
+            <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+              Versão v{APP_VERSION}
+            </p>
+            <p className="text-[10px] font-bold text-[#f8f7f3]/90 truncate mt-0.5">
+              {DEVELOPER_INFO.name}
+            </p>
+          </div>
         </div>
       </aside>
 
-      <header className="md:hidden bg-[#1e293b] text-white px-4 py-3 sm:px-6 sm:py-4 sticky top-0 z-[200] flex justify-between items-center gap-2 shadow-2xl border-b border-white/5">
-        <div className="min-w-0 flex-1">
+      <header className="md:hidden bg-[#213d44] text-white px-4 py-3 sm:px-6 sm:py-4 sticky top-0 z-[200] flex justify-between items-center gap-2 shadow-2xl border-b border-[#b41926]/50 relative overflow-hidden">
+        <img
+          src={ICM_MAP_TEXTURE_URL}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover opacity-50 pointer-events-none select-none"
+        />
+        <div className="min-w-0 flex-1 relative z-10">
           <AppBrand />
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 relative z-10">
           <PWAInstallButton variant="header" />
           <button 
             onClick={() => setIsMobileMenuOpen(true)} 
-            className="w-10 h-10 sm:w-12 sm:h-12 bg-white/5 hover:bg-white/10 rounded-2xl active:scale-90 transition-transform flex items-center justify-center text-white shrink-0"
+            className="w-10 h-10 sm:w-12 sm:h-12 bg-white/10 hover:bg-white/15 rounded-2xl active:scale-90 transition-transform flex items-center justify-center text-white shrink-0 border border-white/10"
             title="Menu de Opções"
             aria-label="Menu de Opções"
           >
@@ -1200,41 +1238,50 @@ const App: React.FC = () => {
 
       {isMobileMenuOpen && (
         <div className="fixed inset-0 z-[300] md:hidden">
-          <div className="absolute inset-0 bg-[#0f172a]/95 backdrop-blur-xl" onClick={() => setIsMobileMenuOpen(false)}></div>
-          <div className="absolute top-0 right-0 bottom-0 w-[85%] bg-[#1e293b] shadow-2xl flex flex-col animate-fadeIn border-l border-white/5">
-            <div className="p-6 sm:p-8 flex justify-between items-center border-b border-white/5 gap-2">
-              <div className="min-w-0 flex-1">
-                <AppBrand />
+          <div className="absolute inset-0 bg-[#172c31]/90 backdrop-blur-xl" onClick={() => setIsMobileMenuOpen(false)}></div>
+          <div className="absolute top-0 right-0 bottom-0 w-[85%] bg-[#213d44] shadow-2xl flex flex-col animate-fadeIn border-l border-white/10 overflow-hidden">
+            <img
+              src={ICM_MAP_TEXTURE_URL}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 w-full h-full object-cover opacity-55 pointer-events-none select-none"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#213d44]/50 via-[#213d44]/35 to-[#172c31]/75 pointer-events-none" />
+            <div className="relative z-10 flex flex-col h-full">
+              <div className="p-6 sm:p-8 flex justify-between items-center border-b border-white/10 gap-2">
+                <div className="min-w-0 flex-1">
+                  <AppBrand />
+                </div>
+                <button onClick={() => setIsMobileMenuOpen(false)} className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center text-white/60 hover:text-white shrink-0"><span className="material-icons">close</span></button>
               </div>
-              <button onClick={() => setIsMobileMenuOpen(false)} className="w-10 h-10 bg-white/5 rounded-full flex items-center justify-center text-white/40 hover:text-white shrink-0"><span className="material-icons">close</span></button>
-            </div>
-            <UserHeader />
-            <nav className="flex-1 py-4 overflow-y-auto">
-              {menuItems.map(item => (
-                <button 
-                  key={item.id} 
-                  onClick={() => handleTabChange(item.id)} 
-                  className={`w-full flex items-center justify-between px-10 py-6 border-b border-white/5 ${activeTab === item.id ? 'text-indigo-400 bg-white/5 font-black' : 'text-slate-400'}`}
-                >
-                  <div className="flex items-center gap-6">
-                    <span className="material-icons text-2xl">{item.icon}</span>
-                    <span className="text-[12px] font-black uppercase tracking-widest">{item.label}</span>
-                  </div>
-                  {item.id === 'new' && todaySpecial && (
-                    <span className={`px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[9px] font-black uppercase tracking-widest ${todaySpecial.color}`}>
-                      {todaySpecial.name}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </nav>
-            <div className="px-8 py-4 border-t border-white/5 bg-slate-900/40">
-              <p className="text-[9px] font-black uppercase tracking-widest text-slate-500">
-                Versão v{APP_VERSION}
-              </p>
-              <p className="text-[10px] font-bold text-slate-300 truncate mt-0.5">
-                {DEVELOPER_INFO.name}
-              </p>
+              <UserHeader />
+              <nav className="flex-1 py-4 overflow-y-auto">
+                {menuItems.map(item => (
+                  <button 
+                    key={item.id} 
+                    onClick={() => handleTabChange(item.id)} 
+                    className={`w-full flex items-center justify-between px-9 py-5 border-b border-white/5 border-l-4 transition-colors ${activeTab === item.id ? 'bg-[#2c525b]/80 border-l-[#b41926] text-white font-black' : 'border-l-transparent text-slate-300/80'}`}
+                  >
+                    <div className="flex items-center gap-5">
+                      <span className="material-icons text-2xl">{item.icon}</span>
+                      <span className="text-[12px] font-black uppercase tracking-widest text-left">{item.label}</span>
+                    </div>
+                    {item.id === 'new' && todaySpecial && (
+                      <span className={`px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[9px] font-black uppercase tracking-widest ${todaySpecial.color}`}>
+                        {todaySpecial.name}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </nav>
+              <div className="px-8 py-4 border-t border-white/10 bg-[#172c31]/70">
+                <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                  Versão v{APP_VERSION}
+                </p>
+                <p className="text-[10px] font-bold text-[#f8f7f3]/90 truncate mt-0.5">
+                  {DEVELOPER_INFO.name}
+                </p>
+              </div>
             </div>
           </div>
         </div>
@@ -1242,11 +1289,11 @@ const App: React.FC = () => {
 
       {showAuthModal && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-6">
-          <div className="absolute inset-0 bg-[#0f172a]/90 backdrop-blur-md" onClick={() => setShowAuthModal(false)} />
-          <div className="relative w-full max-w-sm bg-[#1e293b] rounded-[3rem] p-10 shadow-2xl border border-white/10 animate-scaleUp">
+          <div className="absolute inset-0 bg-[#172c31]/90 backdrop-blur-md" onClick={() => setShowAuthModal(false)} />
+          <div className="relative w-full max-w-sm bg-[#294e56] rounded-[3rem] p-10 shadow-2xl border border-white/15 animate-scaleUp">
             <div className="flex justify-between items-center mb-8">
                <h3 className="text-white font-black text-xl uppercase tracking-tighter">Login Cloud</h3>
-               <button onClick={() => setShowAuthModal(false)} className="text-white/20"><span className="material-icons">close</span></button>
+               <button onClick={() => setShowAuthModal(false)} className="text-white/40 hover:text-white"><span className="material-icons">close</span></button>
             </div>
             <AuthForm onSuccess={() => setShowAuthModal(false)} />
           </div>
@@ -1265,9 +1312,9 @@ const App: React.FC = () => {
             activeTab === 'repetition' ||
             activeTab === 'workers' ||
             activeTab === 'suggestions') && (
-            <div className="mb-6 bg-[#1e293b] border border-white/10 rounded-3xl p-4 sm:px-5 sm:py-3.5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="mb-6 bg-[#294e56] border border-white/10 rounded-3xl p-4 sm:px-5 sm:py-3.5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-xl bg-white/10 text-[#8ec0c9] flex items-center justify-center shrink-0">
                   <span className="material-icons text-base">calendar_today</span>
                 </div>
                 <div className="min-w-0">
@@ -1425,14 +1472,17 @@ const App: React.FC = () => {
               onRestore={handleRestoreBackup}
               onForceSync={() => syncWithCloud()}
               onGuaranteeLocalSave={handleGuaranteeLocalSave}
-              onOpenWhatsNew={() => setShowWhatsNew(true)}
+              onOpenWhatsNew={() => {
+                setWhatsNewReleases(CHANGELOG_RELEASES);
+                setShowWhatsNew(true);
+              }}
             />
           )}
         </div>
       </main>
 
       {showWhatsNew && (
-        <WhatsNewModal release={getLatestRelease()} onClose={handleCloseWhatsNew} />
+        <WhatsNewModal releases={whatsNewReleases} onClose={handleCloseWhatsNew} />
       )}
     </div>
   );

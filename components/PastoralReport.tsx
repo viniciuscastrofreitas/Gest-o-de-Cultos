@@ -9,6 +9,7 @@ import {
 } from '../utils/pastoralReportData';
 import { generatePastoralPdf } from '../utils/pastoralPdfGenerator';
 import { getWorkerRoleMeta } from '../utils/workerRoles';
+import { ICM_LOGO_URL, ICM_MAP_TEXTURE_URL } from '../utils/pdfBrandAssets';
 
 interface Props {
   history: ServiceRecord[];
@@ -578,10 +579,10 @@ const PastoralReport: React.FC<Props> = ({
     sections,
   ]);
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
     try {
       setIsGenerating(true);
-      const { doc, fileName } = generatePastoralPdf(reportData);
+      const { doc, fileName } = await generatePastoralPdf(reportData);
       doc.save(fileName);
       showToast('success', 'Relatório em PDF gerado e baixado com sucesso!');
     } catch (e) {
@@ -595,7 +596,7 @@ const PastoralReport: React.FC<Props> = ({
   const handleSharePdf = async () => {
     try {
       setIsGenerating(true);
-      const { doc, fileName } = generatePastoralPdf(reportData);
+      const { doc, fileName } = await generatePastoralPdf(reportData);
       const blob = doc.output('blob');
       const file = new File([blob], fileName, { type: 'application/pdf' });
 
@@ -659,7 +660,7 @@ const PastoralReport: React.FC<Props> = ({
   const wo = reportData.workers.wordOrigin;
   const wordSegments: DonutSegment[] = [
     { label: 'Pastor', value: wo.pastor, color: '#d97706' },
-    { label: 'Ungidos e irmãos locais', value: wo.localTeam, color: '#4f46e5' },
+    { label: 'Ungidos e irmãos locais', value: wo.localTeam, color: '#2c525b' },
     { label: 'Visitantes', value: wo.visitors, color: '#059669' },
     { label: 'Transmissão', value: wo.transmission, color: '#0ea5e9' },
     { label: 'Sem registro', value: wo.unfilled, color: '#cbd5e1' },
@@ -1026,21 +1027,39 @@ const PastoralReport: React.FC<Props> = ({
         </div>
       ) : (
         /* Prévia Executiva na Tela */
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="bg-[#f8f7f3] rounded-3xl border border-[#e6e3db] shadow-sm overflow-hidden">
           {/* Banner */}
-          <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white p-6 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[10px] font-black uppercase tracking-widest text-amber-300">
-                Prévia do Relatório Pastoral
-              </span>
-              <span className="text-[11px] font-semibold text-slate-300">
-                {resolvedPeriod.label}
-              </span>
+          <div className="bg-[#213d44] border-b-4 border-[#b41926] text-white p-6 relative overflow-hidden">
+            <img
+              src={ICM_MAP_TEXTURE_URL}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 w-full h-full object-cover opacity-55 pointer-events-none select-none"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#213d44]/70 via-[#213d44]/40 to-[#2c525b]/45 pointer-events-none" />
+            <div className="relative z-10 flex items-start justify-between gap-4">
+              <div className="space-y-2 min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-amber-300">
+                    Prévia do Relatório Pastoral
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-200/90">
+                    · {resolvedPeriod.label}
+                  </span>
+                </div>
+                <h3 className="text-xl sm:text-2xl font-black tracking-tight">{churchDisplay}</h3>
+                <p className="text-xs text-slate-200 font-medium">
+                  Resumo claro de presença, louvores e atuação da equipe. Alpendre contabilizado como Portão.
+                </p>
+              </div>
+              <div className="hidden sm:flex h-12 px-4 py-2 rounded-2xl bg-[#f8f7f3] border border-white/30 shadow-lg items-center justify-center shrink-0">
+                <img
+                  src={ICM_LOGO_URL}
+                  alt="Logo Igreja Cristã Maranata"
+                  className="h-full w-auto object-contain"
+                />
+              </div>
             </div>
-            <h3 className="text-xl sm:text-2xl font-black tracking-tight">{churchDisplay}</h3>
-            <p className="text-xs text-slate-300 font-medium">
-              Resumo claro de presença, louvores e atuação da equipe. Alpendre contabilizado como Portão.
-            </p>
           </div>
 
           {(() => {
@@ -1602,7 +1621,7 @@ const PastoralReport: React.FC<Props> = ({
                       title={`Principal ${primaryEdition} (s/ Clamor)`}
                       subtitle="Hinos gerais da coletânea"
                       group={reportData.praises.principalNoClamor}
-                      barColor="#4f46e5"
+                      barColor="#2c525b"
                     />
                     <CoverageCard
                       title="Hinos de Clamor"

@@ -9,7 +9,7 @@
     <meta http-equiv="Expires" content="0">
     <title>Gestão de Culto ICM</title>
     <meta name="description" content="Sistema de gestão de cultos, louvores e frequência para Igreja Cristã Maranata">
-    <meta name="theme-color" content="#0f172a">
+    <meta name="theme-color" content="#213d44">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -17,20 +17,53 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        icm: {
+                            ivory: '#f8f7f3',
+                            soft: '#f5f5f5',
+                            darkred: '#8B0000',
+                            crimson: '#b41926',
+                            navy: '#213d44',
+                            surface: '#294e56',
+                            blue: '#2c525b',
+                            blueLight: '#35646e',
+                        },
+                        indigo: {
+                            50: '#eff5f6',
+                            100: '#dce8ea',
+                            200: '#b7d0d5',
+                            300: '#8ec0c9',
+                            400: '#68a3ae',
+                            500: '#3f7680',
+                            600: '#2c525b',
+                            700: '#213d44',
+                            800: '#1b3339',
+                            900: '#172c31',
+                            950: '#102024',
+                        },
+                    },
+                },
+            },
+        };
+    </script>
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
         body {
             font-family: 'Outfit', sans-serif;
-            background-color: #0f172a;
+            background-color: #213d44;
             -webkit-tap-highlight-color: transparent;
-            color: #f1f5f9;
+            color: #f8f7f3;
             overflow-x: hidden;
         }
         /* Custom Scrollbar */
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: #3a6b75; border-radius: 10px; }
         
         @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
         @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
@@ -48,11 +81,11 @@
         
         /* Unified Component Classes */
         .card-main {
-            background-color: #ffffff;
+            background-color: #f8f7f3;
             border-radius: 2.5rem;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
-            border: 1px solid #f1f5f9;
-            color: #0f172a;
+            box-shadow: 0 25px 50px -12px rgba(2, 18, 34, 0.35);
+            border: 1px solid #e6e3db;
+            color: #213d44;
         }
 
         .section-header {
