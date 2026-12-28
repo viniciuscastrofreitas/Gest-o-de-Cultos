@@ -365,7 +365,7 @@ const BackupRestore: React.FC<Props> = ({
                   Manual do Usuário (PDF)
                 </h3>
                 <p className="text-slate-500 text-xs font-semibold mt-1 leading-relaxed">
-                  Edição atualizada (v{APP_VERSION}) com passo a passo ilustrado, sumário com páginas reais, explicação de todas as 13 abas, Culto Profético, Dons Espirituais, regras da igreja e dúvidas frequentes.
+                  Edição atualizada (v{APP_VERSION}) com passo a passo ilustrado, sumário com páginas reais, todas as 13 abas, Relatório Individual por Obreiro, edição de obreiros, contagem anual de louvores, Culto Profético, Dons Espirituais e dúvidas frequentes.
                 </p>
               </div>
             </div>
@@ -439,9 +439,9 @@ const BackupRestore: React.FC<Props> = ({
                   { n: '01', t: 'O que é o App e Como Funciona', d: 'Diagrama Offline + Nuvem, status do topo e seletor de ano.' },
                   { n: '02', t: 'Instalação (PWA)', d: 'Passo a passo ilustrado para Android, iPhone/iPad e computador.' },
                   { n: '03', t: 'Mapa Rápido das 13 Abas', d: 'Tabela de consulta e exemplo de rotina semanal e mensal.' },
-                  { n: '04', t: 'Guia Detalhado (Abas 1 a 13)', d: 'Culto Profético, Dons Espirituais, relatórios, escalas e dicas.' },
-                  { n: '05', t: 'Regras Padrão da Igreja', d: 'Alpendre, Quarta, Segunda, EBD, Culto Profético, Dons e Clamor.' },
-                  { n: '06', t: 'Dúvidas Frequentes', d: 'Offline, multi-aparelho, novidades, cache e backup externo.' },
+                  { n: '04', t: 'Guia Detalhado (Abas 1 a 13)', d: 'Busca com filtros, contagem anual, edição de obreiros e Relatório Individual.' },
+                  { n: '05', t: 'Regras Padrão da Igreja', d: 'Alpendre, Quarta, EBD, Culto Profético, Dons, virada de ano e renomeação.' },
+                  { n: '06', t: 'Dúvidas Frequentes', d: 'Offline, virada de ano, edição de obreiros, multi-aparelho e backup.' },
                 ].map((ch) => (
                   <div key={ch.n} className="bg-white border border-slate-200/80 rounded-xl p-3 flex items-start gap-3">
                     <span className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 font-black text-[10px] flex items-center justify-center shrink-0">
