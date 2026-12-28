@@ -378,10 +378,57 @@ const App: React.FC = () => {
 
   const commitPersistentMutation = useCallback(
     (nextPartial: Partial<AppData>, immediateSync = true) => {
+      const prevSnapshot = latestDataRef.current;
+      const nowMs = Date.now();
+      const prevMeta = prevSnapshot.metaUpdatedAt || {};
+      const explicitMeta = nextPartial.metaUpdatedAt;
+      const nextMetaUpdatedAt = { ...prevMeta, ...(explicitMeta || {}) };
+      const bumpMeta = (key: keyof NonNullable<AppData['metaUpdatedAt']>) => {
+        if (explicitMeta && Object.prototype.hasOwnProperty.call(explicitMeta, key)) {
+          return;
+        }
+        nextMetaUpdatedAt[key] = Math.max(nowMs, (prevMeta[key] || 0) + 1);
+      };
+
+      if (nextPartial.churchName !== undefined && nextPartial.churchName !== prevSnapshot.churchName) {
+        bumpMeta('churchName');
+      }
+      if (
+        nextPartial.customSongs !== undefined &&
+        JSON.stringify(prevSnapshot.customSongs || []) !== JSON.stringify(nextPartial.customSongs || [])
+      ) {
+        bumpMeta('customSongs');
+      }
+      if (
+        nextPartial.customWorkers !== undefined &&
+        JSON.stringify(prevSnapshot.customWorkers || []) !== JSON.stringify(nextPartial.customWorkers || [])
+      ) {
+        bumpMeta('customWorkers');
+      }
+      if (
+        nextPartial.workerRoles !== undefined &&
+        JSON.stringify(prevSnapshot.workerRoles || {}) !== JSON.stringify(nextPartial.workerRoles || {})
+      ) {
+        bumpMeta('workerRoles');
+      }
+      if (
+        nextPartial.praiseCollection !== undefined &&
+        JSON.stringify(prevSnapshot.praiseCollection || []) !== JSON.stringify(nextPartial.praiseCollection || [])
+      ) {
+        bumpMeta('praiseCollection');
+      }
+      if (
+        nextPartial.praiseCollection2027 !== undefined &&
+        JSON.stringify(prevSnapshot.praiseCollection2027 || []) !== JSON.stringify(nextPartial.praiseCollection2027 || [])
+      ) {
+        bumpMeta('praiseCollection2027');
+      }
+
       const nextSnapshot: AppData = {
-        ...latestDataRef.current,
+        ...prevSnapshot,
         ...nextPartial,
-        localUpdatedAt: Date.now(),
+        metaUpdatedAt: nextMetaUpdatedAt,
+        localUpdatedAt: nowMs,
         pendingCloudSync: true,
       };
       latestDataRef.current = nextSnapshot;
@@ -680,21 +727,24 @@ const App: React.FC = () => {
     const nextMetaUpdatedAt = { ...(prevSnapshot.metaUpdatedAt || {}) };
 
     if (!applyingExternalUpdateRef.current) {
-      if (prevSnapshot.churchName !== churchName) nextMetaUpdatedAt.churchName = nowMs;
+      const bump = (key: keyof NonNullable<AppData['metaUpdatedAt']>) => {
+        nextMetaUpdatedAt[key] = Math.max(nowMs, (nextMetaUpdatedAt[key] || 0) + 1);
+      };
+      if (prevSnapshot.churchName !== churchName) bump('churchName');
       if (JSON.stringify(prevSnapshot.customSongs || []) !== JSON.stringify(customSongs)) {
-        nextMetaUpdatedAt.customSongs = nowMs;
+        bump('customSongs');
       }
       if (JSON.stringify(prevSnapshot.customWorkers || []) !== JSON.stringify(customWorkers)) {
-        nextMetaUpdatedAt.customWorkers = nowMs;
+        bump('customWorkers');
       }
       if (JSON.stringify(prevSnapshot.workerRoles || {}) !== JSON.stringify(workerRoles)) {
-        nextMetaUpdatedAt.workerRoles = nowMs;
+        bump('workerRoles');
       }
       if (JSON.stringify(prevSnapshot.praiseCollection || []) !== JSON.stringify(praiseCollection)) {
-        nextMetaUpdatedAt.praiseCollection = nowMs;
+        bump('praiseCollection');
       }
       if (JSON.stringify(prevSnapshot.praiseCollection2027 || []) !== JSON.stringify(praiseCollection2027)) {
-        nextMetaUpdatedAt.praiseCollection2027 = nowMs;
+        bump('praiseCollection2027');
       }
     }
 

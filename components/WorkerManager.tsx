@@ -134,10 +134,15 @@ const WorkerManager: React.FC<Props> = ({
     if (!removingWorker) return;
     const name = removingWorker;
     setRemovingWorker(null);
-    setWorkers((prev) => prev.filter((w) => w !== name));
+    setWorkers((prev) => prev.filter((w) => w.trim().toUpperCase() !== name.trim().toUpperCase()));
     setWorkerRoles((prev) => {
       const next = { ...prev };
-      delete next[name];
+      const targetNorm = name.trim().toUpperCase();
+      Object.keys(next).forEach((k) => {
+        if (k.trim().toUpperCase() === targetNorm) {
+          delete next[k];
+        }
+      });
       return next;
     });
     showFeedback(`${name} removido da lista (o histórico anterior foi preservado).`);
