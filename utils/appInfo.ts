@@ -12,7 +12,7 @@ export interface ChangelogRelease {
   items: ReleaseNoteItem[];
 }
 
-export const APP_VERSION = '2.4.2';
+export const APP_VERSION = '2.5.0';
 export const APP_LAST_SEEN_KEY = 'gestao_culto_last_seen_version';
 
 export const DEVELOPER_INFO = {
@@ -28,6 +28,27 @@ export const DEVELOPER_INFO = {
  * Ao lançar uma nova versão, atualize APP_VERSION acima e adicione um item aqui.
  */
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '2.5.0',
+    date: 'Dezembro/2026',
+    headline: 'Edição Completa de Obreiros e Lista Mais Limpa',
+    items: [
+      {
+        icon: 'edit',
+        title: 'Editar Nome e Cargo de Qualquer Obreiro',
+        badge: 'Novo',
+        description:
+          'Toque no lápis ao lado do irmão em Gerenciar Obreiros para alterar o nome e o cargo. Todos os cultos registrados (Portão, Louvor, Palavra e Culto Profético), rankings e relatórios são atualizados automaticamente.',
+      },
+      {
+        icon: 'badge',
+        title: 'Exibição Limpa Apenas do Cargo Escolhido',
+        badge: 'Melhorado',
+        description:
+          'A lista não mostra mais todas as caixas de seleção de cargo em cada linha — apenas o selo da função escolhida. O cargo é definido ao cadastrar ou editar.',
+      },
+    ],
+  },
   {
     version: '2.4.2',
     date: 'Dezembro/2026',

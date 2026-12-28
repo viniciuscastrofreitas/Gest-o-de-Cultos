@@ -1,7 +1,8 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { INITIAL_PRAISE_LIST, DEFAULT_WORKERS_LIST } from './constants';
-import { AppData, ServiceRecord, SongStats, ServiceDraft, PraiseLearningItem, WorkerRolesMap } from './types';
+import { AppData, ServiceRecord, SongStats, ServiceDraft, PraiseLearningItem, WorkerRole, WorkerRolesMap } from './types';
+import { renameWorkerInServiceRoles } from './utils/workerRoles';
 import ServiceForm from './components/ServiceForm';
 import HistoryList from './components/HistoryList';
 import RankingList from './components/RankingList';
@@ -769,6 +770,99 @@ const App: React.FC = () => {
     commitPersistentMutation({ history: nextHistory }, true);
   };
 
+  const onEditWorker = (
+    oldName: string,
+    newNameRaw: string,
+    newRole: WorkerRole
+  ): { updatedRecords: number } => {
+    const cleanOld = oldName.trim();
+    const cleanNew = newNameRaw.trim().toUpperCase();
+    if (!cleanOld || !cleanNew) return { updatedRecords: 0 };
+
+    const isRenamed = cleanNew !== cleanOld;
+    const oldNorm = cleanOld.toUpperCase();
+
+    const prevWorkers = latestDataRef.current.customWorkers || customWorkers;
+    const nextWorkersSet = new Set<string>();
+    let replaced = false;
+    prevWorkers.forEach((w) => {
+      if (w.trim().toUpperCase() === oldNorm) {
+        if (!replaced) {
+          nextWorkersSet.add(cleanNew);
+          replaced = true;
+        }
+      } else {
+        nextWorkersSet.add(w);
+      }
+    });
+    if (!replaced) nextWorkersSet.add(cleanNew);
+    const nextWorkers = Array.from(nextWorkersSet).sort();
+
+    const prevRolesMap: WorkerRolesMap = latestDataRef.current.workerRoles || workerRoles || {};
+    const nextRolesMap: WorkerRolesMap = {};
+    (Object.entries(prevRolesMap) as [string, WorkerRole][]).forEach(([k, v]) => {
+      if (k.trim().toUpperCase() !== oldNorm) {
+        nextRolesMap[k] = v;
+      }
+    });
+    nextRolesMap[cleanNew] = newRole;
+
+    let updatedRecords = 0;
+    const patchPayload: Partial<AppData> = {
+      customWorkers: nextWorkers,
+      workerRoles: nextRolesMap,
+    };
+
+    if (isRenamed) {
+      const nowIso = new Date().toISOString();
+      const nextHistory = latestDataRef.current.history.map((record) => {
+        const res = renameWorkerInServiceRoles(record.roles, cleanOld, cleanNew);
+        if (!res.changed) return record;
+        updatedRecords += 1;
+        return {
+          ...record,
+          roles: res.roles,
+          updatedAt: nowIso,
+        };
+      });
+
+      patchPayload.history = nextHistory;
+      setHistory(nextHistory);
+
+      setDraft((prev) => {
+        const res = renameWorkerInServiceRoles(prev.roles, cleanOld, cleanNew);
+        return res.changed ? { ...prev, roles: res.roles } : prev;
+      });
+
+      // Migra observação pastoral individual salva localmente (se houver)
+      try {
+        const notesKey = 'individual_worker_report_notes_v1';
+        const rawNotes = localStorage.getItem(notesKey);
+        if (rawNotes) {
+          const parsed = JSON.parse(rawNotes) as Record<string, string>;
+          const matchingKey = Object.keys(parsed).find(
+            (k) => k.trim().toUpperCase() === oldNorm
+          );
+          if (matchingKey && matchingKey !== cleanNew) {
+            const migratedNote = parsed[matchingKey];
+            delete parsed[matchingKey];
+            if (!parsed[cleanNew]) {
+              parsed[cleanNew] = migratedNote;
+            }
+            localStorage.setItem(notesKey, JSON.stringify(parsed));
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    setCustomWorkers(nextWorkers);
+    setWorkerRoles(nextRolesMap);
+    commitPersistentMutation(patchPayload, true);
+    return { updatedRecords };
+  };
+
   const availableYears = useMemo(() => {
     const years = new Set<number>([currentCalendarYear]);
     history.forEach((r) => {
@@ -1434,7 +1528,16 @@ const App: React.FC = () => {
           {activeTab === 'learning' && <PraiseLearningList fullSongList={fullSongList} praiseCollection2027={praiseCollection2027} learningList={learningList} setLearningList={setLearningList} />}
           {activeTab === 'workers' && <WorkerRanking history={scopedHistory} workers={customWorkers} workerRoles={workerRoles} yearScope={yearScope} />}
           {activeTab === 'suggestions' && <WorkerStats history={history} workers={customWorkers} workerRoles={workerRoles} yearScope={yearScope} />}
-          {activeTab === 'manage-workers' && <WorkerManager workers={customWorkers} setWorkers={setCustomWorkers} workerRoles={workerRoles} setWorkerRoles={setWorkerRoles} />}
+          {activeTab === 'manage-workers' && (
+            <WorkerManager
+              workers={customWorkers}
+              setWorkers={setCustomWorkers}
+              workerRoles={workerRoles}
+              setWorkerRoles={setWorkerRoles}
+              history={history}
+              onEditWorker={onEditWorker}
+            />
+          )}
           {activeTab === 'collections' && (
             <CollectionsManager
               praiseCollection={praiseCollection}

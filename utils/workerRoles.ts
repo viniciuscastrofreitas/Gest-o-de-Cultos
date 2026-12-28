@@ -1,4 +1,4 @@
-import { WorkerRole, WorkerRolesMap } from '../types';
+import { ServiceRecord, WorkerRole, WorkerRolesMap } from '../types';
 
 export interface WorkerRoleOption {
   id: WorkerRole;
@@ -95,4 +95,94 @@ export const ROLE_SORT_PRIORITY: Record<WorkerRole, number> = {
   ungido: 1,
   diacono: 2,
   obreiro: 3,
+};
+
+const ALPENDRE_SUFFIX_RE = /\s*\(Alpendre\)\s*$/i;
+
+/**
+ * Substitui um obreiro em todas as funções de um registro de culto
+ * (Portão preservando sufixo "(Alpendre)", Louvor, Palavra e Culto Profético).
+ */
+export const renameWorkerInServiceRoles = (
+  roles: ServiceRecord['roles'],
+  oldName: string,
+  newName: string
+): { roles: ServiceRecord['roles']; changed: boolean } => {
+  const oldNorm = oldName.trim().toUpperCase();
+  const cleanNew = newName.trim();
+  if (!oldNorm || !cleanNew) return { roles, changed: false };
+
+  let changed = false;
+  const nextRoles: ServiceRecord['roles'] = { ...roles };
+
+  if (roles.gate) {
+    const updatedParts = roles.gate
+      .split(',')
+      .map((rawPart) => {
+        const trimmed = rawPart.trim();
+        if (!trimmed) return '';
+        const hasAlpendre = ALPENDRE_SUFFIX_RE.test(trimmed);
+        const bareName = hasAlpendre
+          ? trimmed.replace(ALPENDRE_SUFFIX_RE, '').trim()
+          : trimmed;
+        if (bareName.toUpperCase() === oldNorm) {
+          changed = true;
+          return hasAlpendre ? `${cleanNew} (Alpendre)` : cleanNew;
+        }
+        return trimmed;
+      })
+      .filter(Boolean);
+
+    const nextGate = updatedParts.join(', ');
+    if (nextGate !== roles.gate) {
+      nextRoles.gate = nextGate;
+    }
+  }
+
+  if (roles.praise && roles.praise.trim().toUpperCase() === oldNorm) {
+    if (roles.praise !== cleanNew) changed = true;
+    nextRoles.praise = cleanNew;
+  }
+
+  if (roles.word && roles.word.trim().toUpperCase() === oldNorm) {
+    if (roles.word !== cleanNew) changed = true;
+    nextRoles.word = cleanNew;
+  }
+
+  if (roles.propheticMeeting && roles.propheticMeeting.trim().toUpperCase() === oldNorm) {
+    if (roles.propheticMeeting !== cleanNew) changed = true;
+    nextRoles.propheticMeeting = cleanNew;
+  }
+
+  return { roles: changed ? nextRoles : roles, changed };
+};
+
+/**
+ * Conta em quantos cultos do histórico o obreiro aparece (qualquer função).
+ */
+export const countWorkerOccurrencesInHistory = (
+  history: ServiceRecord[],
+  workerName: string
+): number => {
+  const targetNorm = workerName.trim().toUpperCase();
+  if (!targetNorm) return 0;
+
+  let count = 0;
+  for (const record of history) {
+    const roles = record.roles;
+    if (!roles) continue;
+
+    const inGate = (roles.gate || '').split(',').some((rawPart) => {
+      const bare = rawPart.trim().replace(ALPENDRE_SUFFIX_RE, '').trim();
+      return bare.toUpperCase() === targetNorm;
+    });
+    const inPraise = (roles.praise || '').trim().toUpperCase() === targetNorm;
+    const inWord = (roles.word || '').trim().toUpperCase() === targetNorm;
+    const inProphetic = (roles.propheticMeeting || '').trim().toUpperCase() === targetNorm;
+
+    if (inGate || inPraise || inWord || inProphetic) {
+      count += 1;
+    }
+  }
+  return count;
 };
