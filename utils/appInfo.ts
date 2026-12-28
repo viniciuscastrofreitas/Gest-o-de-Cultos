@@ -12,7 +12,7 @@ export interface ChangelogRelease {
   items: ReleaseNoteItem[];
 }
 
-export const APP_VERSION = '2.3.0';
+export const APP_VERSION = '2.4.2';
 export const APP_LAST_SEEN_KEY = 'gestao_culto_last_seen_version';
 
 export const DEVELOPER_INFO = {
@@ -28,6 +28,83 @@ export const DEVELOPER_INFO = {
  * Ao lançar uma nova versão, atualize APP_VERSION acima e adicione um item aqui.
  */
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '2.4.2',
+    date: 'Dezembro/2026',
+    headline: 'Contagem por Ano e Cálculo pela Data do Culto',
+    items: [
+      {
+        icon: 'calendar_today',
+        title: 'Histórico do Novo Relatório Separado por Ano',
+        badge: 'Atualizado',
+        description:
+          'Ao montar um culto, o app agora considera apenas os louvores cantados no mesmo ano da data escolhida — começando zerado na virada de ano, igual aos rankings e obreiros. Os anos anteriores continuam salvos para consulta.',
+      },
+      {
+        icon: 'schedule',
+        title: 'Dias Calculados pela Data do Formulário',
+        badge: 'Corrigido',
+        description:
+          'O aviso de quantos dias faz desde a última vez agora compara com a data do culto marcada no formulário (e não mais com a data de hoje do aparelho).',
+      },
+    ],
+  },
+  {
+    version: '2.4.1',
+    date: 'Dezembro/2026',
+    headline: 'Filtros Diretos e Lista de Louvores Mais Clara',
+    items: [
+      {
+        icon: 'tune',
+        title: 'Filtros Sempre Visíveis Acima da Busca',
+        badge: 'Melhorado',
+        description:
+          'Os botões Todos, Coletânea 2018, Coletânea 2027, CIAS e Avulsos agora ficam direto acima do campo de busca para trocar em um toque, com o seletor de categoria logo abaixo.',
+      },
+      {
+        icon: 'format_list_numbered',
+        title: 'Numeração em Todos os Itens e Leitura Confortável',
+        badge: 'Melhorado',
+        description:
+          'A lista inteira aparece sem caixinha travada, com cartões mais confortáveis, numeração sequencial (#1, #2, #3...) inclusive nos nomes completos dos grupos e reorganização por arrastar.',
+      },
+    ],
+  },
+  {
+    version: '2.4.0',
+    date: 'Dezembro/2026',
+    headline: 'Relatório Individual por Obreiro',
+    items: [
+      {
+        icon: 'person_outline',
+        title: 'Análise Privada Obreiro por Obreiro',
+        badge: 'Novo',
+        description:
+          'No Relatório Pastoral, alterne entre Relatório Geral da Igreja e Individual por Obreiro. Cada documento mostra apenas os dados daquele obreiro — sem rankings, comparativos ou nomes dos demais.',
+      },
+      {
+        icon: 'percent',
+        title: 'Números Reais com Porcentagens',
+        badge: 'Novo',
+        description:
+          'Cultos servidos, distribuição entre Portão, Louvor, Palavra e Culto Profético, dias da semana e livros bíblicos mais lidos agora exibem quantidade real e porcentagem lado a lado.',
+      },
+      {
+        icon: 'groups',
+        title: 'Panorama de Frequência da Igreja',
+        badge: 'Novo',
+        description:
+          'Opção para incluir a parte inicial do relatório pastoral (média de presença, membros, visitantes, evolução mensal e dons espirituais), mantendo o foco na visão geral sem a parte de louvores.',
+      },
+      {
+        icon: 'folder_zip',
+        title: 'Reflexão Final e Envio em Lote (.zip)',
+        badge: 'Novo',
+        description:
+          'Cada relatório traz uma análise final respeitosa e encorajadora (com espaço opcional para mensagem do pastor). Baixe o PDF individual, compartilhe no WhatsApp ou gere um pacote ZIP com um PDF separado por obreiro.',
+      },
+    ],
+  },
   {
     version: '2.3.0',
     date: 'Dezembro/2026',

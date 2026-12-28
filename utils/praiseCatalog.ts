@@ -847,10 +847,29 @@ export const isNew2027OnlySong = (song: string): boolean => {
 
 export const matchesIntegratedItemSearch = (
   item: IntegratedMusicItem,
-  query: string
+  query: string,
+  editionScope: '2018' | '2027' | 'all' = 'all'
 ): boolean => {
   const trimmedQuery = query.trim();
   if (!trimmedQuery) return true;
+
+  const numOnlyMatch = trimmedQuery.replace(/[|/\s]/g, '').match(/^\d+$/);
+  if (editionScope === '2018' || editionScope === '2027') {
+    const targetNum = editionScope === '2018' ? item.number2018 : item.number2027;
+    if (targetNum === null) return false;
+
+    if (numOnlyMatch) {
+      const qNum = parseInt(numOnlyMatch[0], 10);
+      return targetNum === qNum;
+    }
+
+    const normQuery = normalizePraiseText(trimmedQuery);
+    if (!normQuery) return true;
+    const ownLabel = `${targetNum} ${item.title}`;
+    if (normalizePraiseText(ownLabel).includes(normQuery)) return true;
+    if (normalizePraiseText(item.title).includes(normQuery)) return true;
+    return false;
+  }
 
   const normQuery = normalizePraiseText(trimmedQuery);
   if (normQuery) {
@@ -860,7 +879,6 @@ export const matchesIntegratedItemSearch = (
     }
   }
 
-  const numOnlyMatch = trimmedQuery.replace(/[|/\s]/g, '').match(/^\d+$/);
   if (numOnlyMatch) {
     const qNum = parseInt(numOnlyMatch[0], 10);
     if (item.number2018 === qNum || item.number2027 === qNum) return true;
@@ -871,13 +889,16 @@ export const matchesIntegratedItemSearch = (
 
 export const getIntegratedItemSearchScore = (
   item: IntegratedMusicItem,
-  query: string
+  query: string,
+  editionScope: '2018' | '2027' | 'all' = 'all'
 ): number => {
   const trimmedQuery = query.trim();
   if (!trimmedQuery) return 0;
 
   if (/^\d+$/.test(trimmedQuery)) {
     const qNum = parseInt(trimmedQuery, 10);
+    if (editionScope === '2018') return item.number2018 === qNum ? 1 : 30;
+    if (editionScope === '2027') return item.number2027 === qNum ? 1 : 30;
     if (item.number2018 === qNum && item.number2027 === qNum) return 1;
     if (item.number2027 === qNum || item.number2018 === qNum) return 2;
     return 30;

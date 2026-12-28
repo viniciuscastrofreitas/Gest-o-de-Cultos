@@ -78,7 +78,6 @@ const ServiceForm: React.FC<Props> = ({
 }) => {
   const [filterMode, setFilterMode] = useState<PickerFilterMode>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [pendingSong, setPendingSong] = useState<{
@@ -184,12 +183,21 @@ const ServiceForm: React.FC<Props> = ({
     return !isNaN(parsed) ? parsed : new Date().getFullYear();
   }, [draft.date]);
 
-  // Mapa consolidado de histórico por musicId (cruzando 2018, 2027 e listas integradas)
+  const referenceDateObj = useMemo(() => {
+    const parsed = parseLocalDate(draft.date);
+    const d = parsed ? new Date(parsed) : new Date();
+    d.setHours(12, 0, 0, 0);
+    return d;
+  }, [draft.date]);
+
+  // Mapa consolidado do ano do culto selecionado no formulário (cruzando 2018, 2027 e listas integradas)
   const usageLookup = useMemo(() => {
     const byMusicId = new Map<string, { date: string; edition: string }[]>();
+    const yearPrefix = `${referenceYear}-`;
 
     history.forEach(record => {
-      if (!record.date) return;
+      if (!record.date || !record.date.startsWith(yearPrefix)) return;
+      if (editingId && record.id === editingId) return;
       const usages = resolveRecordSongUsages(record);
       usages.forEach(u => {
         if (u.edition === 'group') return;
@@ -202,7 +210,7 @@ const ServiceForm: React.FC<Props> = ({
     byMusicId.forEach(list => list.sort((a, b) => b.date.localeCompare(a.date)));
 
     return { byMusicId };
-  }, [history]);
+  }, [history, referenceYear, editingId]);
 
   const updateRole = (role: keyof typeof draft.roles, name: string) => {
     setDraft(prev => ({ ...prev, roles: { ...prev.roles, [role]: name } }));
@@ -373,25 +381,22 @@ const ServiceForm: React.FC<Props> = ({
     const musList = entry.musicId ? usageLookup.byMusicId.get(entry.musicId) || [] : [];
 
     if (musList.length > 0) {
-      const latestDate = musList[0]?.date || null;
+      const priorInYear = draft.date ? musList.filter(u => u.date <= draft.date) : musList;
+      const latestDate = priorInYear[0]?.date || musList[0]?.date || null;
       let diffDays: number | null = null;
       if (latestDate) {
         const lastDate = parseLocalDate(latestDate);
         if (lastDate) {
-          const today = new Date();
-          today.setHours(12, 0, 0, 0);
-          diffDays = Math.ceil(Math.abs(today.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
+          lastDate.setHours(12, 0, 0, 0);
+          diffDays = Math.round(Math.abs(referenceDateObj.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
         }
       }
-
-      const yearPrefix = `${referenceYear}-`;
-      const yearCount = musList.filter(u => u.date.startsWith(yearPrefix)).length;
 
       setPendingSong({
         entry,
         diff: diffDays,
         lastDate: latestDate,
-        yearCount,
+        yearCount: musList.length,
         referenceYear,
         consolidatedCount: musList.length,
         occurrences: musList,
@@ -429,6 +434,9 @@ const ServiceForm: React.FC<Props> = ({
 
     const results: PickerCandidate[] = [];
 
+    const editionScope: '2018' | '2027' | 'all' =
+      filterMode === 'cat2018' ? '2018' : filterMode === 'cat2027' ? '2027' : 'all';
+
     if (filterMode === 'all' || isCatMode) {
       INTEGRATED_MUSIC_CATALOG.forEach((item, idx) => {
         if (filterMode === 'cat2018') {
@@ -439,7 +447,7 @@ const ServiceForm: React.FC<Props> = ({
           if (item.number2027 === null) return;
           if (selectedCategory !== 'ALL' && item.category2027 !== selectedCategory) return;
         }
-        if (hasQuery && !matchesIntegratedItemSearch(item, inputValue)) return;
+        if (hasQuery && !matchesIntegratedItemSearch(item, inputValue, editionScope)) return;
 
         const isShared = item.number2018 !== null && item.number2027 !== null;
         const originTag = isShared
@@ -504,7 +512,7 @@ const ServiceForm: React.FC<Props> = ({
           originTag,
           originTagClass,
           entry,
-          score: hasQuery ? getIntegratedItemSearchScore(item, inputValue) : 0,
+          score: hasQuery ? getIntegratedItemSearchScore(item, inputValue, editionScope) : 0,
           sortNum,
         });
       });
@@ -642,6 +650,42 @@ const ServiceForm: React.FC<Props> = ({
     setDraggedIndex(index);
   };
 
+  const addedSummary = useMemo(() => {
+    const fallbackEdition = editingId ? (draft.collectionEdition || 'integrated') : 'integrated';
+    const byMusicId = new Map<string, number[]>();
+    const byNormLabel = new Map<string, number[]>();
+    let songCount = 0;
+
+    const items = draft.songs.map((s, idx) => {
+      const entry = draft.songEntries?.[idx] || resolveSongEntryFromText(s, fallbackEdition);
+      const isGroup = entry.edition === 'group' || isGroupHeaderOrMarker(s);
+      const listPos = idx + 1;
+
+      if (!isGroup) {
+        songCount += 1;
+        if (entry.musicId) {
+          const prev = byMusicId.get(entry.musicId) || [];
+          prev.push(listPos);
+          byMusicId.set(entry.musicId, prev);
+        }
+        const norm = normalizePraiseText(s);
+        if (norm) {
+          const prev = byNormLabel.get(norm) || [];
+          prev.push(listPos);
+          byNormLabel.set(norm, prev);
+        }
+      }
+
+      const isPrincipal =
+        entry.edition === 'integrated' || entry.edition === '2018' || entry.edition === '2027';
+      const display = isPrincipal ? formatDualPipeDisplay(s) : s;
+
+      return { s, idx, entry, isGroup, listPos, display };
+    });
+
+    return { items, songCount, byMusicId, byNormLabel };
+  }, [draft.songs, draft.songEntries, editingId, draft.collectionEdition]);
+
   const removeSongAt = (idxToRemove: number) => {
     setDraft(prev => {
       const fallbackEdition = editingId ? (prev.collectionEdition || 'integrated') : 'integrated';
@@ -775,100 +819,77 @@ const ServiceForm: React.FC<Props> = ({
             </div>
 
             <div className="space-y-4 pt-8 border-t border-slate-100 relative">
+              {/* Cabeçalho da seção com contador, filtro e envio rápido */}
               <div className="flex flex-wrap justify-between items-center gap-2">
-                <Label>Hinos do Culto</Label>
-                <div className="flex items-center gap-2 mb-2">
+                <div className="flex items-center gap-2.5">
+                  <label className="text-[10px] md:text-[11px] font-black text-slate-400 uppercase tracking-[0.2em]">
+                    Hinos do Culto
+                  </label>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#213d44]/10 text-[#213d44] border border-[#213d44]/15">
+                    {addedSummary.songCount} {addedSummary.songCount === 1 ? 'louvor' : 'louvores'}
+                  </span>
+                </div>
+                {draft.songs.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setIsFilterOpen(prev => !prev)}
-                    className={`font-black text-[10px] uppercase tracking-widest flex items-center gap-1.5 active:scale-95 px-3 py-1.5 rounded-full border transition-all ${
-                      isFilterOpen || filterMode !== 'all'
-                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                        : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
-                    }`}
+                    onClick={handleShareHinosOnly}
+                    className="text-emerald-700 font-black text-[10px] uppercase tracking-widest flex items-center gap-1.5 active:scale-95 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200 hover:bg-emerald-100 transition-colors"
                   >
-                    <span className="material-icons text-sm">tune</span>
-                    {filterMode !== 'all'
-                      ? filterMode === 'cat2018'
-                        ? 'Cat. 2018'
-                        : filterMode === 'cat2027'
-                        ? 'Cat. 2027'
-                        : filterMode === 'cias'
-                        ? 'CIAS'
-                        : 'Avulsos'
-                      : 'Filtrar'}
+                    <span className="material-icons text-sm">whatsapp</span>
+                    Enviar Lista
                   </button>
-                  {filterMode !== 'all' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFilterMode('all');
-                        setSelectedCategory('ALL');
-                      }}
-                      title="Limpar filtro"
-                      className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center active:scale-95 transition-all"
-                    >
-                      <span className="material-icons text-sm">close</span>
-                    </button>
-                  )}
-                  {draft.songs.length > 0 && (
-                    <button onClick={handleShareHinosOnly} className="text-emerald-600 font-black text-[10px] uppercase tracking-widest flex items-center gap-1.5 active:scale-95 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-100">
-                      <span className="material-icons text-sm">whatsapp</span>
-                      Enviar Lista
-                    </button>
-                  )}
-                </div>
+                )}
               </div>
 
-              {isFilterOpen && (
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5 animate-fadeIn">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                      [
-                        { id: 'all', label: 'Todos (2018 / 2027)' },
-                        { id: 'cat2018', label: 'Categorias 2018' },
-                        { id: 'cat2027', label: 'Categorias 2027' },
-                        { id: 'cias', label: 'CIAS' },
-                        { id: 'avulsos', label: 'Avulsos' },
-                      ] as { id: PickerFilterMode; label: string }[]
-                    ).map(opt => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => handleSelectFilterMode(opt.id)}
-                        className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
-                          filterMode === opt.id
-                            ? 'bg-slate-900 text-white shadow-xs'
-                            : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {(filterMode === 'cat2018' || filterMode === 'cat2027') && (
-                    <select
-                      value={selectedCategory}
-                      onChange={e => {
-                        setSelectedCategory(e.target.value);
-                        setShowSuggestions(true);
-                      }}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[11px] font-black text-slate-700 outline-none focus:border-indigo-500"
+              {/* Filtros sempre visíveis acima da busca */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: 'Todos' },
+                      { id: 'cat2018', label: 'Coletânea 2018' },
+                      { id: 'cat2027', label: 'Coletânea 2027' },
+                      { id: 'cias', label: 'CIAS' },
+                      { id: 'avulsos', label: 'Avulsos' },
+                    ] as { id: PickerFilterMode; label: string }[]
+                  ).map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleSelectFilterMode(opt.id)}
+                      className={`px-3 py-2 rounded-xl text-[11px] font-black transition-all border active:scale-95 ${
+                        filterMode === opt.id
+                          ? 'bg-[#213d44] text-white border-[#213d44] shadow-sm'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
                     >
-                      <option value="ALL">
-                        Todas as Categorias ({filterMode === 'cat2018' ? '2018' : '2027'})
-                      </option>
-                      {activeCategories.map(cat => (
-                        <option key={cat.name} value={cat.name}>
-                          {cat.name} ({cat.min}–{cat.max})
-                        </option>
-                      ))}
-                    </select>
-                  )}
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
-              )}
 
+                {(filterMode === 'cat2018' || filterMode === 'cat2027') && (
+                  <select
+                    value={selectedCategory}
+                    onChange={e => {
+                      setSelectedCategory(e.target.value);
+                      setShowSuggestions(true);
+                    }}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-700 outline-none focus:bg-white focus:border-[#2c525b] transition-all"
+                  >
+                    <option value="ALL">
+                      Todas as Categorias ({filterMode === 'cat2018' ? 'Coletânea 2018' : 'Coletânea 2027'})
+                    </option>
+                    {activeCategories.map(cat => (
+                      <option key={cat.name} value={cat.name}>
+                        {cat.name} ({cat.min}–{cat.max})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {/* Campo de busca inline original */}
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -878,8 +899,18 @@ const ServiceForm: React.FC<Props> = ({
                     setInputValue(e.target.value);
                     setShowSuggestions(true);
                   }}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && inputValue.trim()) {
+                      e.preventDefault();
+                      checkAndAddSong(inputValue);
+                    }
+                  }}
                   placeholder={
-                    filterMode === 'cias'
+                    filterMode === 'cat2018'
+                      ? 'Buscar nº da Coletânea 2018 ou título...'
+                      : filterMode === 'cat2027'
+                      ? 'Buscar nº da Coletânea 2027 ou título...'
+                      : filterMode === 'cias'
                       ? 'Buscar no CIAS (nº ou título)...'
                       : filterMode === 'avulsos'
                       ? 'Buscar ou digitar louvor avulso...'
@@ -896,40 +927,12 @@ const ServiceForm: React.FC<Props> = ({
                 </button>
               </div>
 
-              {/* Atalhos Rápidos para Organização de Lista */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider mr-0.5">Organizar:</span>
-                <button
-                  type="button"
-                  onClick={() => checkAndAddSong('GRUPO DE LOUVOR')}
-                  className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-[10px] font-black uppercase tracking-wider border border-indigo-200/60 active:scale-95 transition-all flex items-center gap-1 shadow-2xs"
-                  title="Inserir divisor Grupo de Louvor (não conta repetições)"
-                >
-                  <span className="material-icons text-xs">groups</span> + Grupo de Louvor
-                </button>
-                <button
-                  type="button"
-                  onClick={() => checkAndAddSong('GRUPO DE SENHORAS')}
-                  className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-[10px] font-black uppercase tracking-wider border border-rose-200/60 active:scale-95 transition-all flex items-center gap-1 shadow-2xs"
-                  title="Inserir divisor Grupo de Senhoras (não conta repetições)"
-                >
-                  <span className="material-icons text-xs">female</span> + Grupo de Senhoras
-                </button>
-                <button
-                  type="button"
-                  onClick={() => checkAndAddSong('GRUPO DE JOVENS')}
-                  className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg text-[10px] font-black uppercase tracking-wider border border-amber-200/60 active:scale-95 transition-all flex items-center gap-1 shadow-2xs"
-                  title="Inserir divisor Grupo de Jovens (não conta repetições)"
-                >
-                  <span className="material-icons text-xs">school</span> + Grupo de Jovens
-                </button>
-              </div>
-
+              {/* Sugestões inline logo abaixo do campo de busca */}
               {showSuggestions && suggestions.length > 0 && (
                 <div className="relative z-[250] w-full bg-white shadow-2xl rounded-2xl overflow-hidden border border-slate-200 max-h-72 overflow-y-auto mt-1">
                   <div className="px-4 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between sticky top-0 z-10">
                     <span className="text-[9px] font-black uppercase tracking-wider text-slate-500">
-                      {suggestions.length} resultado(s) • Histórico consolidado exibido
+                      {suggestions.length} resultado(s) • Histórico de {referenceYear}
                     </span>
                     <button
                       type="button"
@@ -943,33 +946,46 @@ const ServiceForm: React.FC<Props> = ({
                     const musHistory = item.entry.musicId
                       ? usageLookup.byMusicId.get(item.entry.musicId) || []
                       : [];
-                    const usageCount = musHistory.length;
-                    const yearCount = musHistory.filter(u => u.date.startsWith(`${referenceYear}-`)).length;
-                    const lastDateRaw = musHistory[0]?.date || null;
+                    const yearCount = musHistory.length;
+                    const priorInYear = draft.date ? musHistory.filter(u => u.date <= draft.date) : musHistory;
+                    const lastDateRaw = priorInYear[0]?.date || musHistory[0]?.date || null;
                     let isRecent = false;
                     let formattedLast = '';
                     if (lastDateRaw) {
                       const d = parseLocalDate(lastDateRaw);
                       if (d) {
+                        d.setHours(12, 0, 0, 0);
                         formattedLast = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(-2)}`;
-                        const today = new Date();
-                        today.setHours(12, 0, 0, 0);
-                        const diff = Math.ceil(Math.abs(today.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
+                        const diff = Math.round(Math.abs(referenceDateObj.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
                         isRecent = diff <= 30;
                       }
                     }
+
+                    const addedPositions =
+                      (item.entry.musicId && addedSummary.byMusicId.get(item.entry.musicId)) ||
+                      addedSummary.byNormLabel.get(normalizePraiseText(item.entry.label)) ||
+                      [];
+                    const isAlreadyAdded = addedPositions.length > 0;
 
                     return (
                       <div
                         key={item.id}
                         onMouseDown={() => checkAndAddEntry(item.entry)}
-                        className="p-3.5 hover:bg-slate-50 cursor-pointer border-b border-slate-50 font-bold text-xs flex justify-between items-center gap-2 transition-colors"
+                        className={`p-3.5 cursor-pointer border-b border-slate-50 font-bold text-xs flex justify-between items-center gap-2 transition-colors ${
+                          isAlreadyAdded ? 'bg-[#213d44]/[0.04] hover:bg-[#213d44]/[0.08]' : 'hover:bg-slate-50'
+                        }`}
                       >
                         <div className="min-w-0 flex-1 space-y-1">
                           <span className={item.entry.edition === 'cias' ? 'text-slate-600 block leading-snug break-words' : 'text-slate-900 block leading-snug break-words'}>
                             {item.displayLabel}
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5">
+                            {isAlreadyAdded && (
+                              <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-[#213d44] text-white inline-flex items-center gap-0.5">
+                                <span className="material-icons text-[10px]">check</span>
+                                Já na lista (#{addedPositions.join(', #')})
+                              </span>
+                            )}
                             <span className={`text-[8px] font-black uppercase px-1.5 py-0.5 rounded border ${item.originTagClass}`}>
                               {item.originTag}
                             </span>
@@ -982,34 +998,24 @@ const ServiceForm: React.FC<Props> = ({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          {usageCount > 0 ? (
-                            yearCount > 0 ? (
-                              <span
-                                className={`text-[9px] font-black px-2 py-0.5 rounded-lg border ${
-                                  isRecent
-                                    ? 'bg-rose-50 text-rose-600 border-rose-200'
-                                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                                }`}
-                              >
-                                {yearCount}x em {referenceYear}{formattedLast ? ` • ${formattedLast}` : ''}
-                              </span>
-                            ) : (
-                              <span
-                                className={`text-[9px] font-black px-2 py-0.5 rounded-lg border ${
-                                  isRecent
-                                    ? 'bg-rose-50 text-rose-600 border-rose-200'
-                                    : 'bg-slate-100 text-slate-600 border-slate-200'
-                                }`}
-                              >
-                                0x no ano • {isRecent && formattedLast ? formattedLast : `${usageCount}x geral`}
-                              </span>
-                            )
+                          {yearCount > 0 ? (
+                            <span
+                              className={`text-[9px] font-black px-2 py-0.5 rounded-lg border ${
+                                isRecent
+                                  ? 'bg-rose-50 text-rose-600 border-rose-200'
+                                  : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                              }`}
+                            >
+                              {yearCount}x em {referenceYear}{formattedLast ? ` • ${formattedLast}` : ''}
+                            </span>
                           ) : (
-                            <span className="text-[9px] font-black px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              Nunca cantado
+                            <span className="text-[9px] font-black px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                              Não cantado em {referenceYear}
                             </span>
                           )}
-                          <span className="material-icons text-indigo-500 text-sm shrink-0">add_circle</span>
+                          <span className={`material-icons text-sm shrink-0 ${isAlreadyAdded ? 'text-[#213d44]' : 'text-indigo-500'}`}>
+                            {isAlreadyAdded ? 'check_circle' : 'add_circle'}
+                          </span>
                         </div>
                       </div>
                     );
@@ -1017,69 +1023,144 @@ const ServiceForm: React.FC<Props> = ({
                 </div>
               )}
 
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1 custom-scrollbar">
-                {draft.songs.map((s, i) => {
-                  const fallbackEdition = editingId ? (draft.collectionEdition || 'integrated') : 'integrated';
-                  const entry = draft.songEntries?.[i] || resolveSongEntryFromText(s, fallbackEdition);
-                  const isPrincipal =
-                    entry.edition === 'integrated' || entry.edition === '2018' || entry.edition === '2027';
-                  const display = isPrincipal ? formatDualPipeDisplay(s) : s;
-                  const badgeText =
-                    entry.edition === 'integrated'
-                      ? '2018 / 2027'
-                      : entry.edition === '2027'
-                      ? 'Novo 2027'
-                      : entry.edition === '2018'
-                      ? 'Exclusivo 2018'
-                      : entry.edition === 'cias'
-                      ? 'CIAS'
-                      : entry.edition === 'avulso'
-                      ? 'Avulso'
-                      : null;
-                  const badgeColor =
-                    entry.edition === 'integrated'
-                      ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                      : entry.edition === '2027'
-                      ? 'bg-sky-50 text-sky-700 border-sky-200'
-                      : entry.edition === '2018'
-                      ? 'bg-slate-100 text-slate-600 border-slate-200'
-                      : entry.edition === 'cias'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : 'bg-amber-50 text-amber-700 border-amber-200';
-
-                  return (
-                    <div
-                      key={`${s}-${i}`}
-                      draggable
-                      onDragStart={() => onDragStart(s, i)}
-                      onDragOver={(e) => onDragOver(e, i)}
-                      className={`flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-100 cursor-move transition-all gap-2 ${
-                        draggedIndex === i ? 'opacity-30' : ''
-                      }`}
-                    >
-                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                        <span className="material-icons text-slate-300 text-sm cursor-grab shrink-0 mt-0.5">drag_indicator</span>
-                        <div className="min-w-0 flex-1">
-                          <span className="font-bold text-slate-700 text-[13px] leading-snug block break-words">#{i + 1} {display}</span>
-                          {badgeText && (
-                            <span className={`inline-block mt-1 text-[8px] font-black uppercase px-1.5 py-0.5 rounded border ${badgeColor}`}>
-                              {badgeText}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => removeSongAt(i)}
-                        className="text-slate-300 hover:text-rose-500 p-1 transition-colors shrink-0"
-                        title="Remover"
-                      >
-                        <span className="material-icons text-lg">close</span>
-                      </button>
-                    </div>
-                  );
-                })}
+              {/* Atalhos Rápidos de Organização */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider mr-0.5">Organizar:</span>
+                <button
+                  type="button"
+                  onClick={() => checkAndAddSong('GRUPO DE LOUVOR')}
+                  className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-[10px] font-black uppercase tracking-wider border border-indigo-200/60 active:scale-95 transition-all flex items-center gap-1 shadow-sm"
+                  title="Inserir divisor Grupo de Louvor (não conta repetições)"
+                >
+                  <span className="material-icons text-xs">groups</span> + Grupo de Louvor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => checkAndAddSong('GRUPO DE SENHORAS')}
+                  className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-[10px] font-black uppercase tracking-wider border border-rose-200/60 active:scale-95 transition-all flex items-center gap-1 shadow-sm"
+                  title="Inserir divisor Grupo de Senhoras (não conta repetições)"
+                >
+                  <span className="material-icons text-xs">female</span> + Grupo de Senhoras
+                </button>
+                <button
+                  type="button"
+                  onClick={() => checkAndAddSong('GRUPO DE JOVENS')}
+                  className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg text-[10px] font-black uppercase tracking-wider border border-amber-200/60 active:scale-95 transition-all flex items-center gap-1 shadow-sm"
+                  title="Inserir divisor Grupo de Jovens (não conta repetições)"
+                >
+                  <span className="material-icons text-xs">school</span> + Grupo de Jovens
+                </button>
               </div>
+
+              {/* Lista completa sem altura travada, com numeração em todos os itens */}
+              {addedSummary.items.length > 0 && (
+                <div className="space-y-2.5 pt-1">
+                  {addedSummary.items.map(({ s, idx, entry, isGroup, listPos, display }) => {
+                    if (isGroup) {
+                      const upper = s.toUpperCase();
+                      const groupStyle = upper.includes('SENHORA')
+                        ? 'bg-rose-50 border-rose-200 text-rose-800'
+                        : upper.includes('JOVEM') || upper.includes('JOVENS')
+                        ? 'bg-amber-50 border-amber-200 text-amber-900'
+                        : 'bg-[#213d44]/10 border-[#213d44]/20 text-[#213d44]';
+                      const groupBadgeStyle = upper.includes('SENHORA')
+                        ? 'bg-rose-600 text-white'
+                        : upper.includes('JOVEM') || upper.includes('JOVENS')
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-[#213d44] text-white';
+                      return (
+                        <div
+                          key={`${s}-${idx}`}
+                          draggable
+                          onDragStart={() => onDragStart(s, idx)}
+                          onDragOver={(e) => onDragOver(e, idx)}
+                          className={`flex items-center justify-between p-4 rounded-2xl border cursor-move transition-all gap-2.5 ${groupStyle} ${
+                            draggedIndex === idx ? 'opacity-30' : ''
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <span className="material-icons text-sm opacity-45 cursor-grab shrink-0 mt-1">drag_indicator</span>
+                            <div className="min-w-0 flex-1">
+                              <span className="text-[13px] font-black uppercase tracking-wide leading-snug block break-words">
+                                <span className={`inline-block text-[10px] font-black px-1.5 py-0.5 rounded-md mr-1.5 align-middle ${groupBadgeStyle}`}>
+                                  #{listPos}
+                                </span>
+                                {s}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeSongAt(idx)}
+                            className="w-8 h-8 rounded-lg flex items-center justify-center opacity-60 hover:opacity-100 hover:text-rose-600 transition-colors shrink-0"
+                            title="Remover"
+                          >
+                            <span className="material-icons text-lg">close</span>
+                          </button>
+                        </div>
+                      );
+                    }
+
+                    const badgeText =
+                      entry.edition === 'integrated'
+                        ? '2018 / 2027'
+                        : entry.edition === '2027'
+                        ? 'Novo 2027'
+                        : entry.edition === '2018'
+                        ? 'Exclusivo 2018'
+                        : entry.edition === 'cias'
+                        ? 'CIAS'
+                        : entry.edition === 'avulso'
+                        ? 'Avulso'
+                        : null;
+                    const badgeColor =
+                      entry.edition === 'integrated'
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                        : entry.edition === '2027'
+                        ? 'bg-sky-50 text-sky-700 border-sky-200'
+                        : entry.edition === '2018'
+                        ? 'bg-slate-100 text-slate-600 border-slate-200'
+                        : entry.edition === 'cias'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200';
+
+                    return (
+                      <div
+                        key={`${s}-${idx}`}
+                        draggable
+                        onDragStart={() => onDragStart(s, idx)}
+                        onDragOver={(e) => onDragOver(e, idx)}
+                        className={`flex items-center justify-between p-4 bg-[#f8f7f3] rounded-2xl border border-[#e6e3db] cursor-move transition-all gap-2.5 ${
+                          draggedIndex === idx ? 'opacity-30' : ''
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                          <span className="material-icons text-slate-300 text-sm cursor-grab shrink-0 mt-1">drag_indicator</span>
+                          <div className="min-w-0 flex-1">
+                            <span className="font-bold text-slate-800 text-[13px] leading-snug block break-words">
+                              <span className="font-black text-[#213d44] mr-1">#{listPos}</span>
+                              {display}
+                            </span>
+                            {badgeText && (
+                              <span className={`inline-block mt-1.5 text-[8px] font-black uppercase px-1.5 py-0.5 rounded border ${badgeColor}`}>
+                                {badgeText}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeSongAt(idx)}
+                          className="w-8 h-8 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 flex items-center justify-center transition-colors shrink-0"
+                          title="Remover"
+                        >
+                          <span className="material-icons text-lg">close</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div className="space-y-6 pt-8 border-t border-slate-100">
@@ -1364,22 +1445,18 @@ const ServiceForm: React.FC<Props> = ({
                     </p>
                     <p className="text-xl font-black text-emerald-700">{pendingSong.yearCount}x</p>
                   </div>
-                  <div className="bg-indigo-50 px-5 py-2.5 rounded-2xl border border-indigo-100">
-                    <p className="text-[9px] font-black text-indigo-400 uppercase tracking-widest mb-1">
-                      Histórico Geral
-                    </p>
-                    <p className="text-xl font-black text-indigo-700">{pendingSong.consolidatedCount}x</p>
-                  </div>
                   {pendingSong.diff !== null && (
                     <div className={`${pendingSong.diff <= 30 ? 'bg-rose-50 border-rose-100' : 'bg-indigo-50 border-indigo-100'} px-5 py-2.5 rounded-2xl border`}>
-                      <p className={`text-[9px] font-black ${pendingSong.diff <= 30 ? 'text-rose-400' : 'text-indigo-400'} uppercase tracking-widest mb-1`}>Última vez</p>
-                      <p className={`text-xl font-black ${pendingSong.diff <= 30 ? 'text-rose-600' : 'text-indigo-600'}`}>{pendingSong.diff} dias</p>
+                      <p className={`text-[9px] font-black ${pendingSong.diff <= 30 ? 'text-rose-400' : 'text-indigo-400'} uppercase tracking-widest mb-1`}>Última vez em {pendingSong.referenceYear}</p>
+                      <p className={`text-xl font-black ${pendingSong.diff <= 30 ? 'text-rose-600' : 'text-indigo-600'}`}>
+                        {pendingSong.diff === 0 ? 'Mesmo dia' : `${pendingSong.diff} ${pendingSong.diff === 1 ? 'dia' : 'dias'}`}
+                      </p>
                     </div>
                   )}
                 </div>
 
                 <div className="bg-slate-50 rounded-3xl p-6 border border-slate-100 w-full">
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Histórico de Datas</p>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Datas em {pendingSong.referenceYear}</p>
                   <div className="grid grid-cols-2 gap-2">
                     {pendingSong.occurrences.slice(0, 6).map((occ, idx) => {
                       const d = parseLocalDate(occ.date);

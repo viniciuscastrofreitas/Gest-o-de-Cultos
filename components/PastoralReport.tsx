@@ -10,6 +10,7 @@ import {
 import { generatePastoralPdf } from '../utils/pastoralPdfGenerator';
 import { getWorkerRoleMeta } from '../utils/workerRoles';
 import { ICM_LOGO_URL, ICM_MAP_TEXTURE_URL } from '../utils/pdfBrandAssets';
+import IndividualWorkerReport from './IndividualWorkerReport';
 
 interface Props {
   history: ServiceRecord[];
@@ -305,6 +306,7 @@ const PastoralReport: React.FC<Props> = ({
   const currentYear = new Date().getFullYear();
   const baseYear = yearScope === 'all' ? currentYear : yearScope;
 
+  const [reportMode, setReportMode] = useState<'general' | 'individual'>('general');
   const [preset, setPreset] = useState<PeriodPreset>('scope');
   const [selectedMonth, setSelectedMonth] = useState<number>(() => new Date().getMonth());
   const [customStart, setCustomStart] = useState<string>(`${baseYear}-01-01`);
@@ -697,13 +699,43 @@ const PastoralReport: React.FC<Props> = ({
         <div>
           <h2 className="text-2xl font-black text-slate-800 tracking-tight">Relatório Pastoral</h2>
           <p className="text-sm text-slate-500 font-medium">
-            Visão clara e pronta para apresentar em reunião pastoral ou de obreiros.
+            {reportMode === 'general'
+              ? 'Visão clara e pronta para apresentar em reunião pastoral ou de obreiros.'
+              : 'Análise privada de atuação obreiro por obreiro, sem expor os demais.'}
           </p>
         </div>
         <div className="text-[11px] font-bold text-slate-500 bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl self-start sm:self-auto">
           {reportData.totalServices}{' '}
           {reportData.totalServices === 1 ? 'culto no período' : 'cultos no período'}
         </div>
+      </div>
+
+      {/* Alternador de Modo: Geral vs Individual */}
+      <div className="bg-[#f8f7f3] border border-[#e6e3db] p-1.5 rounded-2xl grid grid-cols-2 gap-1.5 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setReportMode('general')}
+          className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-black transition-all ${
+            reportMode === 'general'
+              ? 'bg-[#213d44] text-white shadow-sm'
+              : 'text-[#213d44] hover:bg-white/80'
+          }`}
+        >
+          <span className="material-icons text-base">summarize</span>
+          <span>Relatório Geral da Igreja</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setReportMode('individual')}
+          className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-black transition-all ${
+            reportMode === 'individual'
+              ? 'bg-[#213d44] text-white shadow-sm'
+              : 'text-[#213d44] hover:bg-white/80'
+          }`}
+        >
+          <span className="material-icons text-base">person_outline</span>
+          <span>Individual por Obreiro</span>
+        </button>
       </div>
 
       {/* Painel de Configuração */}
@@ -780,6 +812,24 @@ const PastoralReport: React.FC<Props> = ({
           )}
         </div>
 
+        {/* Campos de cabeçalho e seções específicas do modo */}
+        {reportMode === 'individual' ? (
+          <div className="pt-2 border-t border-slate-100">
+            <label className="block max-w-sm space-y-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                Elaborado por (opcional)
+              </span>
+              <input
+                type="text"
+                value={preparedBy}
+                onChange={(e) => setPreparedBy(e.target.value)}
+                placeholder="Ex.: Pr. João / Diác. Marcos"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </label>
+          </div>
+        ) : (
+        <>
         {/* Edição principal & Destinatário */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
           <div className="space-y-1">
@@ -1012,6 +1062,8 @@ const PastoralReport: React.FC<Props> = ({
             Copiar Resumo
           </button>
         </div>
+        </>
+        )}
       </div>
 
       {/* Estado vazio */}
@@ -1025,6 +1077,13 @@ const PastoralReport: React.FC<Props> = ({
             Escolha outro período acima ou registre cultos para gerar o relatório.
           </p>
         </div>
+      ) : reportMode === 'individual' ? (
+        <IndividualWorkerReport
+          reportData={reportData}
+          churchName={churchName}
+          preparedBy={preparedBy}
+          onNotify={showToast}
+        />
       ) : (
         /* Prévia Executiva na Tela */
         <div className="bg-[#f8f7f3] rounded-3xl border border-[#e6e3db] shadow-sm overflow-hidden">
