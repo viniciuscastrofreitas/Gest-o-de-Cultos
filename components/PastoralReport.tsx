@@ -4,6 +4,7 @@ import {
   buildPastoralReportData,
   formatBrDate,
   generatePastoralWhatsAppSummary,
+  PraiseCategoryCoverage,
   PraiseGroupSummary,
   WorkerReportRow,
 } from '../utils/pastoralReportData';
@@ -249,49 +250,134 @@ const StackedDayChartCard: React.FC<{ worker: WorkerReportRow; showProphetic?: b
   );
 };
 
-const CoverageCard: React.FC<{
+const formatCategoryLabel = (raw: string): string => {
+  if (!raw) return raw;
+  const upper = raw.toUpperCase();
+  if (upper !== raw) return raw; // Já vem em formato legível (ex.: Coletânea 2027)
+  const lowerWords = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'para', 'no', 'na', 'com', 'a', 'o']);
+  return raw
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word, idx) => {
+      if (word === 'e.s.') return 'E.S.';
+      if (word === 'cias') return 'CIAS';
+      if (idx > 0 && lowerWords.has(word)) return word;
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(' ');
+};
+
+const CollectionCoveragePanel: React.FC<{
   title: string;
   subtitle: string;
-  group: PraiseGroupSummary;
-  barColor: string;
-}> = ({ title, subtitle, group, barColor }) => (
-  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
-    <div className="flex items-start justify-between gap-2">
-      <div className="min-w-0">
-        <p className="text-xs font-black text-slate-800 leading-tight">{title}</p>
-        <p className="text-[10px] font-semibold text-slate-500 mt-0.5">{subtitle}</p>
+  overall: PraiseGroupSummary;
+  categories: PraiseCategoryCoverage[];
+  overallColor: string;
+  categoryColor: string;
+}> = ({
+  title,
+  subtitle,
+  overall,
+  categories,
+  overallColor,
+  categoryColor,
+}) => (
+  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+    {/* Cabeçalho e Gráfico Geral */}
+    <div className="space-y-2.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-black text-slate-900 leading-tight">{title}</p>
+          <p className="text-[11px] font-semibold text-slate-500 mt-0.5">{subtitle}</p>
+        </div>
+        <div className="text-right shrink-0">
+          <span className="text-2xl font-black text-slate-900 tabular-nums leading-none">
+            {overall.playedPercent.toLocaleString('pt-BR')}%
+          </span>
+          <p className="text-[10px] font-bold text-slate-500 mt-0.5 uppercase tracking-wider">
+            Total cantado
+          </p>
+        </div>
       </div>
-      <span className="text-sm font-black text-slate-900 tabular-nums shrink-0">
-        {group.playedPercent}%
-      </span>
+
+      <div className="w-full h-3.5 bg-slate-200/90 rounded-full overflow-hidden">
+        <div
+          className="h-full rounded-full transition-all duration-300"
+          style={{
+            width: `${Math.min(100, Math.max(0, overall.playedPercent))}%`,
+            backgroundColor: overallColor,
+          }}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-600 tabular-nums">
+        <span>
+          <strong className="text-slate-900">{overall.playedCount}</strong> de {overall.totalSongs} hinos cantados
+        </span>
+        <span>
+          Restam <strong className="text-slate-900">{overall.unplayedCount}</strong> ·{' '}
+          <strong className="text-slate-900">{overall.totalExecutions}</strong> execuções
+        </span>
+      </div>
     </div>
-    <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-      <div
-        className="h-full rounded-full transition-all duration-300"
-        style={{ width: `${Math.min(100, group.playedPercent)}%`, backgroundColor: barColor }}
-      />
-    </div>
-    <div className="flex items-center justify-between text-[10px] font-bold text-slate-600">
-      <span>
-        {group.playedCount} de {group.totalSongs} hinos
-      </span>
-      <span>{group.totalExecutions} execuções</span>
-    </div>
-    {group.topSongs.length > 0 && (
-      <div className="pt-2 border-t border-slate-200/80 space-y-1">
-        <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">
-          Mais cantados
+
+    {/* Breakdown por Categoria */}
+    <div className="space-y-2.5 pt-1 border-t border-slate-200/80">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+          Cobertura por Categoria ({categories.length})
         </p>
-        {group.topSongs.slice(0, 5).map((song) => (
-          <div key={`${title}-${song.number}`} className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="text-slate-700 font-semibold truncate">
-              <strong className="text-slate-900 tabular-nums">{song.number}</strong> · {song.title}
-            </span>
-            <span className="font-black text-slate-700 tabular-nums shrink-0">{song.count}x</span>
-          </div>
-        ))}
+        <p className="text-[10px] font-semibold text-slate-400">
+          Cantados / total da categoria
+        </p>
       </div>
-    )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {categories.map((cat) => {
+          const barHex = cat.isClamor ? '#d97706' : categoryColor;
+          return (
+            <div
+              key={`${title}-${cat.name}`}
+              className={`bg-white border rounded-xl px-3 py-2.5 space-y-1.5 ${
+                cat.isClamor ? 'border-amber-200 bg-amber-50/40' : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span
+                  className={`text-[11px] font-bold leading-snug ${
+                    cat.isClamor ? 'text-amber-900' : 'text-slate-800'
+                  }`}
+                >
+                  {formatCategoryLabel(cat.name)}
+                </span>
+                <span className="text-[11px] font-black text-slate-900 tabular-nums shrink-0">
+                  {cat.playedPercent.toLocaleString('pt-BR')}%
+                </span>
+              </div>
+              <div className="w-full h-2 bg-slate-200/80 rounded-full overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${Math.min(100, Math.max(0, cat.playedPercent))}%`,
+                    backgroundColor: barHex,
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 tabular-nums">
+                <span>
+                  {cat.playedCount}/{cat.totalSongs} hinos
+                </span>
+                <span>
+                  {cat.totalExecutions > 0
+                    ? `${cat.totalExecutions}x · restam ${cat.unplayedCount}`
+                    : `restam ${cat.unplayedCount}`}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   </div>
 );
 
@@ -1673,56 +1759,113 @@ const PastoralReport: React.FC<Props> = ({
                   </div>
                 )}
 
-                {/* 3 Coletâneas separadas */}
+                {/* Cobertura Geral + Por Categoria (Coletânea Principal e CIAS) */}
                 {sections.includePraiseCoverage && (
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <CoverageCard
-                      title={`Principal ${primaryEdition} (s/ Clamor)`}
-                      subtitle="Hinos gerais da coletânea"
-                      group={reportData.praises.principalNoClamor}
-                      barColor="#2c525b"
+                  <div className="space-y-4">
+                    <CollectionCoveragePanel
+                      title={`Coletânea ${primaryEdition} — Cobertura Geral`}
+                      subtitle="Total da coletânea (Clamor e demais categorias) com detalhamento por categoria"
+                      overall={reportData.praises.principalAll}
+                      categories={reportData.praises.principalCategories}
+                      overallColor="#213d44"
+                      categoryColor="#2c525b"
                     />
-                    <CoverageCard
-                      title="Hinos de Clamor"
-                      subtitle="Cantados em todos os cultos"
-                      group={reportData.praises.clamor}
-                      barColor="#d97706"
-                    />
-                    <CoverageCard
-                      title="Coletânea CIAS"
-                      subtitle="Repertório de crianças/adolesc."
-                      group={reportData.praises.cias}
-                      barColor="#059669"
+
+                    <CollectionCoveragePanel
+                      title="Coletânea CIAS — Cobertura Geral"
+                      subtitle="Total do repertório das crianças/adolescentes com detalhamento por categoria"
+                      overall={reportData.praises.cias}
+                      categories={reportData.praises.ciasCategories}
+                      overallColor="#047857"
+                      categoryColor="#059669"
                     />
                   </div>
                 )}
 
                 {/* Mais Cantados */}
-                {sections.includePraiseTopSongs && topSongsPreview.length > 0 && (
-                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
-                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                      Hinos Mais Cantados (Principal {primaryEdition} s/ Clamor)
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {topSongsPreview.map((song, idx) => (
-                        <div
-                          key={`${song.number}-${idx}`}
-                          className="bg-white border border-slate-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs"
-                        >
-                          <div className="min-w-0 flex items-center gap-2">
-                            <span className="font-black text-indigo-700 tabular-nums shrink-0">
-                              #{song.number}
-                            </span>
-                            <span className="font-bold text-slate-800 truncate">{song.title}</span>
+                {sections.includePraiseTopSongs &&
+                  (topSongsPreview.length > 0 ||
+                    reportData.praises.clamor.topSongs.length > 0 ||
+                    reportData.praises.cias.topSongs.length > 0) && (
+                    <div className="space-y-3">
+                      {topSongsPreview.length > 0 && (
+                        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
+                          <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                            Hinos Mais Cantados (Principal {primaryEdition} s/ Clamor)
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {topSongsPreview.map((song, idx) => (
+                              <div
+                                key={`${song.number}-${idx}`}
+                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0 flex items-center gap-2">
+                                  <span className="font-black text-indigo-700 tabular-nums shrink-0">
+                                    #{song.number}
+                                  </span>
+                                  <span className="font-bold text-slate-800 truncate">{song.title}</span>
+                                </div>
+                                <span className="text-[11px] font-black text-slate-900 tabular-nums shrink-0">
+                                  {song.count}x
+                                </span>
+                              </div>
+                            ))}
                           </div>
-                          <span className="text-[11px] font-black text-slate-900 tabular-nums shrink-0">
-                            {song.count}x
-                          </span>
                         </div>
-                      ))}
+                      )}
+
+                      {(reportData.praises.clamor.topSongs.length > 0 ||
+                        reportData.praises.cias.topSongs.length > 0) && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {reportData.praises.clamor.topSongs.length > 0 && (
+                            <div className="bg-amber-50/50 border border-amber-200/80 rounded-2xl p-3.5 space-y-2">
+                              <p className="text-[10px] font-black uppercase tracking-wider text-amber-800">
+                                Mais Cantados — Clamor
+                              </p>
+                              <div className="space-y-1.5">
+                                {reportData.praises.clamor.topSongs.slice(0, 5).map((song) => (
+                                  <div
+                                    key={`clamor-top-${song.number}`}
+                                    className="bg-white border border-amber-100 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]"
+                                  >
+                                    <span className="text-slate-700 font-semibold truncate">
+                                      <strong className="text-amber-900 tabular-nums">#{song.number}</strong> · {song.title}
+                                    </span>
+                                    <span className="font-black text-amber-900 tabular-nums shrink-0">
+                                      {song.count}x
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {reportData.praises.cias.topSongs.length > 0 && (
+                            <div className="bg-emerald-50/50 border border-emerald-200/80 rounded-2xl p-3.5 space-y-2">
+                              <p className="text-[10px] font-black uppercase tracking-wider text-emerald-800">
+                                Mais Cantados — CIAS
+                              </p>
+                              <div className="space-y-1.5">
+                                {reportData.praises.cias.topSongs.slice(0, 5).map((song) => (
+                                  <div
+                                    key={`cias-top-${song.number}`}
+                                    className="bg-white border border-emerald-100 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]"
+                                  >
+                                    <span className="text-slate-700 font-semibold truncate">
+                                      <strong className="text-emerald-900 tabular-nums">#{song.number}</strong> · {song.title}
+                                    </span>
+                                    <span className="font-black text-emerald-900 tabular-nums shrink-0">
+                                      {song.count}x
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                )}
+                  )}
 
                 {/* Avulsos e Aprendizado */}
                 {sections.includePraiseExtras &&

@@ -10,7 +10,13 @@ import {
   parseLocalDate,
   toLocalDateString,
 } from './dateUtils';
-import { getEditionEntryByMusicId, resolveRecordSongUsages } from './praiseCatalog';
+import {
+  CATEGORIES_2018,
+  CATEGORIES_2027,
+  CIAS_CATEGORIES,
+  getEditionEntryByMusicId,
+  resolveRecordSongUsages,
+} from './praiseCatalog';
 import {
   getWorkerRole,
   getWorkerRoleMeta,
@@ -121,6 +127,16 @@ export interface PraiseGroupSummary {
   playedPercent: number;
   totalExecutions: number;
   topSongs: PraiseSongRankItem[];
+}
+
+export interface PraiseCategoryCoverage {
+  name: string;
+  totalSongs: number;
+  playedCount: number;
+  unplayedCount: number;
+  playedPercent: number;
+  totalExecutions: number;
+  isClamor: boolean;
 }
 
 export interface RepetitionFrequencyBand {
@@ -302,9 +318,13 @@ export interface PastoralReportData {
     avgPerService: number;
     edition2018: EditionAnalyticsSummary;
     edition2027: EditionAnalyticsSummary;
+    principalAll: PraiseGroupSummary;
     principalNoClamor: PraiseGroupSummary;
     clamor: PraiseGroupSummary;
+    principalCategories: PraiseCategoryCoverage[];
     cias: PraiseGroupSummary;
+    ciasNoClamor: PraiseGroupSummary;
+    ciasCategories: PraiseCategoryCoverage[];
     avulsosTotalExecutions: number;
     topAvulsos: { title: string; count: number; lastDate: string | null }[];
     repetition: RepetitionSummary;
@@ -954,9 +974,83 @@ export const buildPastoralReportData = (
     };
   };
 
+  const principalAll = buildPraiseGroup(primarySummary.allSongs);
   const principalNoClamor = buildPraiseGroup(principalSongsAll);
   const clamor = buildPraiseGroup(clamorSongsAll);
   const cias = buildPraiseGroup(editionCias.allSongs);
+  const ciasNoClamor = buildPraiseGroup(
+    editionCias.allSongs.filter((s) => !(s.number >= 1 && s.number <= 13))
+  );
+
+  const buildCategoryCoverage = (
+    songs: typeof primarySummary.allSongs,
+    orderedCategoryNames: string[],
+    isCiasCatalog: boolean
+  ): PraiseCategoryCoverage[] => {
+    const grouped = new Map<string, typeof primarySummary.allSongs>();
+    for (const song of songs) {
+      const catName = (song.category || 'OUTROS').trim();
+      const list = grouped.get(catName) || [];
+      list.push(song);
+      grouped.set(catName, list);
+    }
+
+    const orderedKeys: string[] = [];
+    for (const name of orderedCategoryNames) {
+      if (grouped.has(name) && !orderedKeys.includes(name)) {
+        orderedKeys.push(name);
+      }
+    }
+    for (const key of grouped.keys()) {
+      if (!orderedKeys.includes(key)) {
+        orderedKeys.push(key);
+      }
+    }
+
+    return orderedKeys
+      .map((name) => {
+        const items = grouped.get(name) || [];
+        const totalSongs = items.length;
+        const played = items.filter((s) => s.count > 0);
+        const playedCount = played.length;
+        const unplayedCount = Math.max(0, totalSongs - playedCount);
+        const playedPercent =
+          totalSongs > 0 ? Math.round((playedCount / totalSongs) * 1000) / 10 : 0;
+        const totalExecutions = played.reduce((acc, s) => acc + s.count, 0);
+        const normName = name
+          .toUpperCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+        const isClamor = isCiasCatalog
+          ? normName === 'CLAMOR'
+          : normName === 'CLAMOR' || normName === 'CORINHOS DE CLAMOR';
+
+        return {
+          name,
+          totalSongs,
+          playedCount,
+          unplayedCount,
+          playedPercent,
+          totalExecutions,
+          isClamor,
+        };
+      })
+      .filter((c) => c.totalSongs > 0);
+  };
+
+  const principalCategoryOrder = (
+    options.primaryEdition === '2027' ? CATEGORIES_2027 : CATEGORIES_2018
+  ).map((c) => c.name);
+  const principalCategories = buildCategoryCoverage(
+    primarySummary.allSongs,
+    principalCategoryOrder,
+    false
+  );
+  const ciasCategories = buildCategoryCoverage(
+    editionCias.allSongs,
+    CIAS_CATEGORIES.map((c) => c.name),
+    true
+  );
 
   // Repetição no dia a dia: SOMENTE Coletânea Principal SEM Clamor!
   const nonClamorOccMap = new Map<string, string[]>();
@@ -2211,9 +2305,13 @@ export const buildPastoralReportData = (
       avgPerService: avgPraisesPerService,
       edition2018,
       edition2027,
+      principalAll,
       principalNoClamor,
       clamor,
+      principalCategories,
       cias,
+      ciasNoClamor,
+      ciasCategories,
       avulsosTotalExecutions,
       topAvulsos: avulsosStats.slice(0, 8).map((a) => ({
         title: a.title,
@@ -2302,7 +2400,8 @@ export const generatePastoralWhatsAppSummary = (data: PastoralReportData): strin
   }
   if (opts.includePraises && showCoverage) {
     lines.push(
-      `• Coletânea ${opts.primaryEdition} (sem Clamor): ${data.praises.principalNoClamor.playedCount}/${data.praises.principalNoClamor.totalSongs} hinos (${data.praises.principalNoClamor.playedPercent.toFixed(1)}%) — média ${data.praises.repetition.avgExecutionsPerSong.toLocaleString('pt-BR')}x/hino`
+      `• Coletânea ${opts.primaryEdition} (Geral): ${data.praises.principalAll.playedCount}/${data.praises.principalAll.totalSongs} hinos (${data.praises.principalAll.playedPercent.toFixed(1)}%)`,
+      `• Coletânea CIAS (Geral): ${data.praises.cias.playedCount}/${data.praises.cias.totalSongs} hinos (${data.praises.cias.playedPercent.toFixed(1)}%)`
     );
   }
   if (opts.includePraises && showRepetition) {

@@ -2,6 +2,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
   PastoralReportData,
+  PraiseCategoryCoverage,
   PraiseGroupSummary,
   WorkerReportRow,
   formatBrDate,
@@ -193,39 +194,171 @@ export const generatePastoralPdf = async (
     y += cardH + 5;
   };
 
-  const drawProgressBarRow = (
-    label: string,
-    stats: PraiseGroupSummary,
-    barColor: [number, number, number]
+  const formatCategoryLabelPdf = (raw: string): string => {
+    if (!raw) return '';
+    const upper = raw.toUpperCase();
+    if (upper !== raw) return raw;
+    const lowerWords = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'para', 'no', 'na', 'com', 'a', 'o']);
+    return raw
+      .toLowerCase()
+      .split(/\s+/)
+      .map((word, idx) => {
+        if (word === 'e.s.') return 'E.S.';
+        if (word === 'cias') return 'CIAS';
+        if (idx > 0 && lowerWords.has(word)) return word;
+        return word.charAt(0).toUpperCase() + word.slice(1);
+      })
+      .join(' ');
+  };
+
+  const drawCollectionCoverageSection = (
+    title: string,
+    subtitle: string,
+    overall: PraiseGroupSummary,
+    categories: PraiseCategoryCoverage[],
+    overallColor: [number, number, number],
+    categoryColor: [number, number, number]
   ) => {
-    ensureSpace(12);
+    // Cabeçalho + Barra Geral (mantém juntos)
+    ensureSpace(34);
+    const headerBoxH = 22.5;
+    doc.setFillColor(...COLORS.bgSoft);
+    doc.setDrawColor(...COLORS.border);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(MARGIN_X, y, CONTENT_W, headerBoxH, 2.2, 2.2, 'FD');
+
+    doc.setFillColor(...overallColor);
+    doc.rect(MARGIN_X, y, 2.2, headerBoxH, 'F');
+
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(...COLORS.slateDark);
-    doc.text(safeText(label), MARGIN_X, y + 2.8);
+    doc.setFontSize(9.5);
+    doc.setTextColor(...COLORS.navy);
+    doc.text(safeText(title), MARGIN_X + 5.5, y + 6.0);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.6);
+    doc.setFontSize(6.9);
     doc.setTextColor(...COLORS.slate);
+    doc.text(safeText(subtitle), MARGIN_X + 5.5, y + 9.8);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13.5);
+    doc.setTextColor(...overallColor);
+    doc.text(`${overall.playedPercent.toFixed(1)}%`, PAGE_W - MARGIN_X - 4.5, y + 7.2, {
+      align: 'right',
+    });
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(5.7);
+    doc.setTextColor(...COLORS.slateLight);
+    doc.text('TOTAL CANTADO', PAGE_W - MARGIN_X - 4.5, y + 10.2, { align: 'right' });
+
+    // Barra geral
+    const barX = MARGIN_X + 5.5;
+    const barW = CONTENT_W - 10;
+    const barY = y + 12.2;
+    doc.setFillColor(...COLORS.border);
+    doc.roundedRect(barX, barY, barW, 4.2, 1.4, 1.4, 'F');
+    const overallFillW = Math.min(barW, Math.max(0, (overall.playedPercent / 100) * barW));
+    if (overallFillW > 0.6) {
+      doc.setFillColor(...overallColor);
+      doc.roundedRect(barX, barY, overallFillW, 4.2, 1.4, 1.4, 'F');
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.9);
+    doc.setTextColor(...COLORS.slateDark);
     doc.text(
       safeText(
-        `${stats.playedCount} de ${stats.totalSongs} hinos (${stats.playedPercent.toFixed(1)}%)  |  Restam ${stats.unplayedCount}`
+        `${overall.playedCount} de ${overall.totalSongs} hinos cantados  |  Restam ${overall.unplayedCount}  |  ${overall.totalExecutions} execuções`
       ),
-      PAGE_W - MARGIN_X,
-      y + 2.8,
-      { align: 'right' }
+      barX,
+      barY + 7.4
     );
 
-    const by = y + 4.3;
-    const bh = 3.8;
-    doc.setFillColor(...COLORS.border);
-    doc.roundedRect(MARGIN_X, by, CONTENT_W, bh, 1.3, 1.3, 'F');
-    const fw = Math.min(CONTENT_W, (stats.playedPercent / 100) * CONTENT_W);
-    if (fw > 0.5) {
-      doc.setFillColor(...barColor);
-      doc.roundedRect(MARGIN_X, by, fw, bh, 1.3, 1.3, 'F');
+    y += headerBoxH + 2.8;
+
+    // Rótulo das categorias
+    ensureSpace(16);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.6);
+    doc.setTextColor(...COLORS.slate);
+    doc.text(
+      safeText(`COBERTURA POR CATEGORIA (${categories.length})`),
+      MARGIN_X,
+      y + 2.6
+    );
+    y += 4.3;
+
+    // Grade de 2 colunas com barras por categoria
+    const colGap = 3.5;
+    const cellW = (CONTENT_W - colGap) / 2;
+    const cellH = 11.4;
+    const rowGap = 2.0;
+
+    for (let i = 0; i < categories.length; i += 2) {
+      ensureSpace(cellH + rowGap + 2);
+      const pair = [categories[i], categories[i + 1]].filter(Boolean);
+      pair.forEach((cat, colIdx) => {
+        const cx = MARGIN_X + colIdx * (cellW + colGap);
+        const bgCol: [number, number, number] = cat.isClamor ? COLORS.amberBg : COLORS.white;
+        const borderCol: [number, number, number] = cat.isClamor
+          ? [253, 230, 138]
+          : COLORS.border;
+        const barCol: [number, number, number] = cat.isClamor
+          ? COLORS.amberBright
+          : categoryColor;
+
+        doc.setFillColor(...bgCol);
+        doc.setDrawColor(...borderCol);
+        doc.setLineWidth(0.22);
+        doc.roundedRect(cx, y, cellW, cellH, 1.4, 1.4, 'FD');
+
+        if (cat.isClamor) {
+          doc.setFillColor(...COLORS.amberBright);
+          doc.rect(cx, y, 1.5, cellH, 'F');
+        }
+
+        const innerX = cx + 3.0;
+        const innerW = cellW - 6.0;
+        const rawLabel = formatCategoryLabelPdf(cat.name);
+        const shortLabel =
+          rawLabel.length > 34 ? `${rawLabel.slice(0, 32).trim()}...` : rawLabel;
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(6.6);
+        doc.setTextColor(...(cat.isClamor ? COLORS.amber : COLORS.slateDark));
+        doc.text(safeText(shortLabel), innerX, y + 3.8);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(6.8);
+        doc.setTextColor(...COLORS.navy);
+        doc.text(`${cat.playedPercent.toFixed(1)}%`, innerX + innerW, y + 3.8, {
+          align: 'right',
+        });
+
+        doc.setFillColor(...COLORS.border);
+        doc.roundedRect(innerX, y + 5.0, innerW, 2.1, 0.8, 0.8, 'F');
+        const cFillW = Math.min(innerW, Math.max(0, (cat.playedPercent / 100) * innerW));
+        if (cFillW > 0.4) {
+          doc.setFillColor(...barCol);
+          doc.roundedRect(innerX, y + 5.0, cFillW, 2.1, 0.8, 0.8, 'F');
+        }
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(6.0);
+        doc.setTextColor(...COLORS.slate);
+        doc.text(
+          safeText(`${cat.playedCount}/${cat.totalSongs} hinos  |  Restam ${cat.unplayedCount}`),
+          innerX,
+          y + 9.7
+        );
+        if (cat.totalExecutions > 0) {
+          doc.text(`${cat.totalExecutions}x`, innerX + innerW, y + 9.7, { align: 'right' });
+        }
+      });
+      y += cellH + rowGap;
     }
-    y += 11.5;
+
+    y += 4.5;
   };
 
   const drawPraiseTopTable = (title: string, note: string, group: PraiseGroupSummary, headColor: [number, number, number]) => {
@@ -911,26 +1044,32 @@ export const generatePastoralPdf = async (
     drawSectionHeader(
       nextSec(),
       'Louvores e Coletâneas',
-      'Coletânea Principal (sem Clamor), Hinos de Clamor e CIAS analisados separadamente.'
+      'Cobertura geral e por categoria da Coletânea Principal (Clamor e demais) e da Coletânea CIAS.'
     );
 
     const pr = data.praises;
 
-    // Barras de cobertura separadas
+    // Barras de cobertura geral e por categoria (Coletânea Principal e CIAS)
     if (showPraiseCoverage) {
       drawSubTitle('Cobertura no Período');
-      drawProgressBarRow(
-        `Coletânea ${data.options.primaryEdition} - Principal (sem Clamor)`,
-        pr.principalNoClamor,
+      drawCollectionCoverageSection(
+        `Coletânea ${data.options.primaryEdition} - Cobertura Geral`,
+        'Total geral da coletânea (Clamor e demais categorias) com detalhamento por categoria.',
+        pr.principalAll,
+        pr.principalCategories,
+        COLORS.navy,
         COLORS.indigoMid
       );
-      drawProgressBarRow(
-        `Hinos de Clamor (separados - cerca de ${pr.clamor.totalSongs} hinos)`,
-        pr.clamor,
-        COLORS.amberBright
+
+      drawCollectionCoverageSection(
+        'Coletânea CIAS - Cobertura Geral',
+        'Total do repertório de crianças/adolescentes com detalhamento por categoria.',
+        pr.cias,
+        pr.ciasCategories,
+        COLORS.emerald,
+        COLORS.emeraldBright
       );
-      drawProgressBarRow('Coletânea CIAS (Crianças)', pr.cias, COLORS.emeraldBright);
-      y += 1.5;
+      y += 1;
     }
 
     // Cartão de Repetição no Dia a Dia (SOMENTE Coletânea Principal sem Clamor)
