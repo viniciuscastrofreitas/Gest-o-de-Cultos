@@ -12,7 +12,7 @@ export interface ChangelogRelease {
   items: ReleaseNoteItem[];
 }
 
-export const APP_VERSION = '2.5.0';
+export const APP_VERSION = '2.6.0';
 export const APP_LAST_SEEN_KEY = 'gestao_culto_last_seen_version';
 
 export const DEVELOPER_INFO = {
@@ -25,9 +25,41 @@ export const DEVELOPER_INFO = {
 
 /**
  * Histórico de atualizações (a mais recente sempre no topo).
- * Ao lançar uma nova versão, atualize APP_VERSION acima e adicione um item aqui.
+ * CHECKLIST OBRIGATÓRIO AO CONCLUIR QUALQUER MELHORIA PARA OS USUÁRIOS:
+ * 1. Atualize APP_VERSION acima (ex.: 2.6.0 -> 2.6.1 ou 2.7.0).
+ * 2. Adicione o novo bloco no topo de CHANGELOG_RELEASES (alimenta automaticamente
+ *    os cards de "Novidades" E o quadro de novidades do Manual em PDF).
+ * 3. Se mudou o passo a passo de alguma aba, atualize também utils/userManualPdfGenerator.ts.
  */
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '2.6.0',
+    date: 'Dezembro/2026',
+    headline: 'Texto Bíblico em 3 Campos e Cobertura por Categoria',
+    items: [
+      {
+        icon: 'menu_book',
+        title: 'Novo Campo de Texto Bíblico (Livro, Cap. e Versículo)',
+        badge: 'Novo',
+        description:
+          'Em Novo Culto, o campo de texto bíblico agora tem 3 caixas: Livro com busca inteligente dos 66 livros (sigla ou nome, pulando o cursor para o capítulo), Cap. numérico e Versículo(s) com "-" para intervalo (6-10) e "," para separados (6, 10). Também conta com prévia pronta e atalho Texto livre.',
+      },
+      {
+        icon: 'pie_chart',
+        title: 'Cobertura Geral e por Categoria no Relatório',
+        badge: 'Melhorado',
+        description:
+          'No Relatório Pastoral (tela, PDF e WhatsApp), a Cobertura no Período agora mostra a porcentagem total da Coletânea Principal (Clamor e demais) e da Coletânea CIAS, com o detalhamento por categoria logo abaixo. A separação sem Clamor fica apenas na Taxa de Repetição.',
+      },
+      {
+        icon: 'sync',
+        title: 'Correção ao Renomear Obreiros na Nuvem',
+        badge: 'Corrigido',
+        description:
+          'Corrigimos a sincronização para que, ao alterar o nome ou o cargo de um obreiro, o nome antigo não volte mais como um segundo integrante após sincronizar entre aparelhos.',
+      },
+    ],
+  },
   {
     version: '2.5.0',
     date: 'Dezembro/2026',

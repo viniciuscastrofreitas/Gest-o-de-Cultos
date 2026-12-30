@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { APP_VERSION, DEVELOPER_INFO } from './appInfo';
+import { APP_VERSION, CHANGELOG_RELEASES, DEVELOPER_INFO } from './appInfo';
 import { loadPdfBrandAssets } from './pdfBrandAssets';
 
 export interface UserManualPdfOptions {
@@ -730,6 +730,7 @@ export const generateUserManualPdf = async (
         'Contagem por ano e data do culto: o histórico de vezes cantadas e os dias desde a última vez consideram somente o ano da data marcada no formulário (começando zerado na virada do ano), calculados em relação à data do culto.',
         'Lista limpa e numerada: todos os itens aparecem por completo com numeração sequencial (#1, #2, #3...), inclusive os nomes completos dos grupos, e reorganização apenas arrastando (sem setas).',
         'Escala com Alpendre: no Portão adicione vários irmãos e marque "Alpendre" (que soma junto ao Portão nos relatórios).',
+        'Texto Bíblico inteligente em 3 campos: digite a sigla ou nome no Livro (66 livros da Bíblia, pulando direto para o capítulo), informe o Cap. numérico e os Versículo(s) com "-" (ex.: 6-10) ou "," (ex.: 6, 10), com prévia pronta e atalho Texto livre.',
         'Dons Espirituais: logo acima de Frequência, informe se houve dons (Sim/Não) e, se Sim, a quantidade. Vale para todos os cultos (incluindo Quarta e EBD).',
         'Frequência inteligente: no culto normal informe Membros e Visitantes; na EBD, Adultos e CIAS separados com soma automática.',
       ],
@@ -896,6 +897,7 @@ export const generateUserManualPdf = async (
         'Dois modos no topo: Relatório Geral da Igreja (visão completa) e Individual por Obreiro (análise privada de um irmão por vez).',
         'Períodos prontos: Ano/Histórico, 1º Semestre, 2º Semestre, Mês específico, 30 dias, 90 dias ou Personalizado.',
         'Relatório Geral personalizável: escolha os blocos (Geral, Presença e Dons, Louvores, Equipe e Extras), com atalhos Relatório Completo, Resumo Essencial e Limpar, salvos automaticamente no aparelho.',
+        'Cobertura Geral e por Categoria: nos Louvores, exibe o gráfico de porcentagem total da Coletânea Principal (Clamor e demais) e da Coletânea CIAS, com o detalhamento por categoria logo abaixo (a separação sem Clamor fica apenas na Taxa de Repetição).',
         'Relatório Individual privado: mostra apenas os dados daquele irmão (sem rankings, comparativos ou nomes dos demais), com números reais + porcentagens por função, dias da semana e livros bíblicos.',
         'Panorama da Igreja e reflexão no Individual: opção de incluir a frequência geral e Dons Espirituais (sem a parte de louvores), mensagem final respeitosa e observação opcional do pastor.',
         'Exportação completa: baixe o PDF do Geral, o PDF Individual, compartilhe no WhatsApp ou gere um pacote ZIP com um PDF separado para cada obreiro.',
@@ -1289,6 +1291,55 @@ export const generateUserManualPdf = async (
     doc.text(aLines, MARGIN_X + 11, y + 5.7 + qLines.length * 3.8 + 1.2);
 
     y += fh + 3.2;
+  }
+
+  // Novidades da última versão (alimentado automaticamente por CHANGELOG_RELEASES)
+  const latestRelease = CHANGELOG_RELEASES[0];
+  if (latestRelease && latestRelease.items.length > 0) {
+    const relItemLines = latestRelease.items.map((item) => ({
+      title: safeText(item.title),
+      descLines: doc.splitTextToSize(safeText(item.description), CONTENT_W - 14),
+    }));
+    const relBoxH =
+      14 +
+      relItemLines.reduce((sum, it) => sum + 4.2 + it.descLines.length * 3.1 + 2.2, 0);
+    ensureSpace(relBoxH + 6);
+    y += 2;
+    doc.setFillColor(...COLORS.bgIndigo);
+    doc.setDrawColor(...COLORS.border);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(MARGIN_X, y, CONTENT_W, relBoxH, 2.5, 2.5, 'FD');
+    doc.setFillColor(...COLORS.indigo);
+    doc.rect(MARGIN_X, y, 2.4, relBoxH, 'F');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
+    doc.setTextColor(...COLORS.indigo);
+    doc.text(
+      safeText(`NOVIDADES DA VERSÃO v${latestRelease.version} (${latestRelease.date})`),
+      MARGIN_X + 6.5,
+      y + 6.2
+    );
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.1);
+    doc.setTextColor(...COLORS.slate);
+    doc.text(safeText(latestRelease.headline), MARGIN_X + 6.5, y + 10.2);
+
+    let ry = y + 15;
+    relItemLines.forEach((it) => {
+      doc.setFillColor(...COLORS.crimson);
+      doc.circle(MARGIN_X + 8.0, ry - 0.9, 1.0, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.4);
+      doc.setTextColor(...COLORS.navy);
+      doc.text(it.title, MARGIN_X + 11, ry);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.9);
+      doc.setTextColor(...COLORS.slateDark);
+      doc.text(it.descLines, MARGIN_X + 11, ry + 3.4);
+      ry += 4.2 + it.descLines.length * 3.1 + 2.2;
+    });
+    y += relBoxH + 3;
   }
 
   // Cartão final de encerramento

@@ -365,7 +365,7 @@ const BackupRestore: React.FC<Props> = ({
                   Manual do Usuário (PDF)
                 </h3>
                 <p className="text-slate-500 text-xs font-semibold mt-1 leading-relaxed">
-                  Edição atualizada (v{APP_VERSION}) com passo a passo ilustrado, sumário com páginas reais, todas as 13 abas, Relatório Individual por Obreiro, edição de obreiros, contagem anual de louvores, Culto Profético, Dons Espirituais e dúvidas frequentes.
+                  Edição atualizada (v{APP_VERSION}) com passo a passo ilustrado, sumário com páginas reais, todas as 13 abas, Texto Bíblico em 3 campos, cobertura por categoria, Relatório Individual por Obreiro, edição de obreiros, contagem anual de louvores, Culto Profético, Dons Espirituais e novidades da versão.
                 </p>
               </div>
             </div>
