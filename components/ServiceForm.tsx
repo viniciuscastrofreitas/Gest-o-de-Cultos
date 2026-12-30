@@ -21,6 +21,7 @@ import {
   resolveSongEntryFromText,
 } from '../utils/praiseCatalog';
 import { DAY_NAMES_SHORT, DAY_NAMES_FULL, parseLocalDate, normalizeServiceDescription } from '../utils/dateUtils';
+import ScriptureInput from './ScriptureInput';
 
 const Label = ({ children }: { children?: React.ReactNode }) => (
   <label className="text-[10px] md:text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] block mb-3 text-center md:text-left">{children}</label>
@@ -1255,9 +1256,10 @@ const ServiceForm: React.FC<Props> = ({
                     ) : (
                       <>
                         <Label>Texto Bíblico</Label>
-                        <FormInput>
-                          <input type="text" value={draft.roles.scripture} onChange={e => updateRole('scripture', e.target.value)} placeholder="Livro / Versículo" className="w-full bg-transparent font-black text-base text-slate-900 text-center outline-none py-2 placeholder:text-slate-300" />
-                        </FormInput>
+                        <ScriptureInput
+                          value={draft.roles.scripture}
+                          onChange={(nextVal) => updateRole('scripture', nextVal)}
+                        />
                       </>
                     )}
                   </div>
