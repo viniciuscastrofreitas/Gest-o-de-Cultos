@@ -31,7 +31,7 @@ const WorkerRanking: React.FC<Props> = ({ history, workers, workerRoles, yearSco
 
       if (r.roles.praise && data[r.roles.praise]) data[r.roles.praise].praise.push({ ...eventBase });
       if (r.roles.word && data[r.roles.word]) data[r.roles.word].word.push({ ...eventBase });
-      if (r.roles.propheticMeeting && r.description !== 'EBD' && data[r.roles.propheticMeeting]) {
+      if (r.roles.propheticMeeting && r.description !== 'EBD' && r.description !== 'QUARTA-FEIRA' && data[r.roles.propheticMeeting]) {
         data[r.roles.propheticMeeting].propheticMeeting.push({ ...eventBase });
       }
     });

@@ -4,7 +4,7 @@ export interface ServiceRoles {
   praise: string;           // Louvor
   word: string;             // Palavra (Obreiro selecionado)
   scripture: string;        // Texto Bíblico (Livro e versículo digitados)
-  propheticMeeting?: string; // Reunião de Culto Profético (exceto EBD)
+  propheticMeeting?: string; // Reunião de Culto Profético (exceto EBD e Quarta)
 }
 
 export interface ServiceSpiritualGifts {

@@ -1,7 +1,7 @@
 
 import React, { useRef, useState, useEffect } from 'react';
 import { ServiceRecord, PraiseLearningItem, WorkerRolesMap } from '../types';
-import { supabase, testSupabaseConnection } from '../supabase';
+import { supabase, testSupabaseConnection, clearStoredSupabaseSession, isInvalidRefreshTokenError } from '../supabase';
 import { generateUserManualPdf } from '../utils/userManualPdfGenerator';
 import { APP_VERSION, DEVELOPER_INFO } from '../utils/appInfo';
 
@@ -77,7 +77,15 @@ const BackupRestore: React.FC<Props> = ({
   useEffect(() => {
     supabase.auth
       .getSession()
-      .then(({ data: { session } }) => {
+      .then(({ data: { session }, error }) => {
+        if (error) {
+          if (isInvalidRefreshTokenError(error)) {
+            clearStoredSupabaseSession();
+            void supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+          }
+          setUser(null);
+          return;
+        }
         const u = session?.user ?? null;
         setUser(u);
         if (u) {

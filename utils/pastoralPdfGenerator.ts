@@ -1899,7 +1899,7 @@ export const generatePastoralPdf = async (
     ];
     if (showProphetic && ig.withPropheticCount > 0) {
       rows.push([
-        'Reunião de Culto Profético (exceto EBD)',
+        'Reunião de Culto Profético (exceto EBD e Quarta)',
         String(ig.withPropheticCount),
         String(ig.propheticEligibleCount),
         `${ig.propheticEligibleCount > 0 ? Math.round((ig.withPropheticCount / ig.propheticEligibleCount) * 100) : 0}%`,

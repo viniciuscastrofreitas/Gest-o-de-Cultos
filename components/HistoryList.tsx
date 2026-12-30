@@ -315,7 +315,9 @@ const HistoryList: React.FC<Props> = ({
     if (r.roles.gate) text += `> Portão: ${r.roles.gate}\n`;
     if (r.roles.praise) text += `> Louvor: ${r.roles.praise}\n`;
     if (r.roles.word) text += `> Palavra: ${r.roles.word}\n`;
-    if (r.roles.propheticMeeting) text += `> Culto Profético: ${r.roles.propheticMeeting}\n`;
+    if (r.roles.propheticMeeting && displayDesc !== 'EBD' && displayDesc !== 'QUARTA-FEIRA') {
+      text += `> Culto Profético: ${r.roles.propheticMeeting}\n`;
+    }
     if (r.roles.word === 'TRANSMISSÃO') {
       text += `Satélite: Transmissão\n`;
     } else if (r.roles.scripture) {
@@ -653,13 +655,20 @@ const HistoryList: React.FC<Props> = ({
                             </div>
                           )}
 
-                          <div className={`grid grid-cols-2 ${record.roles.propheticMeeting ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-4`}>
-                            <InfoTag label="Portão" value={record.roles.gate} icon="door_front" roleId="gate" />
-                            <InfoTag label="Louvor" value={record.roles.praise} icon="music_note" roleId="praise" />
-                            <InfoTag label="Palavra" value={record.roles.word} icon="record_voice_over" roleId="word" />
-                            <InfoTag label="Culto Profético" value={record.roles.propheticMeeting} icon="forum" roleId="propheticMeeting" />
-                            <InfoTag label="Texto" value={record.roles.word === 'TRANSMISSÃO' ? 'SATÉLITE' : record.roles.scripture} icon="auto_stories" roleId="scripture" />
-                          </div>
+                          {(() => {
+                            const normalizedDesc = normalizeServiceDescription(record.date, record.description);
+                            const allowProphetic = normalizedDesc !== 'EBD' && normalizedDesc !== 'QUARTA-FEIRA';
+                            const visibleProphetic = allowProphetic ? record.roles.propheticMeeting : '';
+                            return (
+                              <div className={`grid grid-cols-2 ${visibleProphetic ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-4`}>
+                                <InfoTag label="Portão" value={record.roles.gate} icon="door_front" roleId="gate" />
+                                <InfoTag label="Louvor" value={record.roles.praise} icon="music_note" roleId="praise" />
+                                <InfoTag label="Palavra" value={record.roles.word} icon="record_voice_over" roleId="word" />
+                                <InfoTag label="Culto Profético" value={visibleProphetic} icon="forum" roleId="propheticMeeting" />
+                                <InfoTag label="Texto" value={record.roles.word === 'TRANSMISSÃO' ? 'SATÉLITE' : record.roles.scripture} icon="auto_stories" roleId="scripture" />
+                              </div>
+                            );
+                          })()}
 
                           {record.spiritualGifts?.hasGifts !== undefined && (
                             <div

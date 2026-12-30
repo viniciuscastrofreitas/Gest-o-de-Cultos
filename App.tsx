@@ -18,7 +18,7 @@ import AttendanceAnalytics from './components/AttendanceAnalytics';
 import PastoralReport from './components/PastoralReport';
 import AuthForm, { AuthMode } from './components/AuthForm';
 import { initDB, saveData, loadData, getImmediateCachedData } from './db';
-import { supabase } from './supabase';
+import { supabase, clearStoredSupabaseSession, isInvalidRefreshTokenError } from './supabase';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineBanner } from './components/OfflineBanner';
 import { isGroupHeaderOrMarker } from './utils/praiseCategories';
@@ -457,9 +457,11 @@ const App: React.FC = () => {
     const handleOnline = () => {
       isOfflineRef.current = false;
       setIsOffline(false);
-      void supabase.auth.startAutoRefresh().catch(() => {});
-      if (userRef.current && (latestDataRef.current.pendingCloudSync || !hasCheckedCloudRef.current)) {
-        void syncWithCloud();
+      if (userRef.current) {
+        void supabase.auth.startAutoRefresh().catch(() => {});
+        if (latestDataRef.current.pendingCloudSync || !hasCheckedCloudRef.current) {
+          void syncWithCloud();
+        }
       }
     };
     const handleOffline = () => {
@@ -498,7 +500,7 @@ const App: React.FC = () => {
         void supabase.auth.stopAutoRefresh().catch(() => {});
         handleFlushBeforeHide();
       } else if (document.visibilityState === 'visible') {
-        if (!isOfflineRef.current) {
+        if (!isOfflineRef.current && userRef.current) {
           void supabase.auth.startAutoRefresh().catch(() => {});
         }
         handleWakeSync();
@@ -515,14 +517,16 @@ const App: React.FC = () => {
       void supabase.auth.stopAutoRefresh().catch(() => {});
     }
 
-    // Recupera sessão com segurança sem quebrar se o token estiver expirado
+    // Recupera sessão com segurança sem quebrar nem poluir o console se o token estiver expirado/revogado
     supabase.auth
       .getSession()
       .then((res) => {
         if (res.error) {
-          if (res.error.message?.includes('Refresh Token') || res.error.message?.includes('refresh_token')) {
-            supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+          if (isInvalidRefreshTokenError(res.error)) {
+            clearStoredSupabaseSession();
+            void supabase.auth.signOut({ scope: 'local' }).catch(() => {});
           }
+          void supabase.auth.stopAutoRefresh().catch(() => {});
           userRef.current = null;
           setUser(null);
           return;
@@ -530,11 +534,22 @@ const App: React.FC = () => {
         const sessionUser = res.data?.session?.user ?? null;
         userRef.current = sessionUser;
         setUser(sessionUser);
+        if (
+          sessionUser &&
+          !isOfflineRef.current &&
+          (typeof document === 'undefined' || document.visibilityState === 'visible')
+        ) {
+          void supabase.auth.startAutoRefresh().catch(() => {});
+        } else {
+          void supabase.auth.stopAutoRefresh().catch(() => {});
+        }
       })
       .catch((err) => {
-        if (err?.message?.includes('Refresh Token')) {
-          supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        if (isInvalidRefreshTokenError(err)) {
+          clearStoredSupabaseSession();
+          void supabase.auth.signOut({ scope: 'local' }).catch(() => {});
         }
+        void supabase.auth.stopAutoRefresh().catch(() => {});
         userRef.current = null;
         setUser(null);
       });
@@ -551,12 +566,19 @@ const App: React.FC = () => {
         return;
       }
       if (!newUser) {
+        void supabase.auth.stopAutoRefresh().catch(() => {});
         hasCheckedCloudRef.current = false;
         setHasCheckedCloud(false);
         setSyncStatus('local');
         lastCloudUpdateRef.current = null;
       } else {
         setShowAuthModal(false);
+        if (
+          !isOfflineRef.current &&
+          (typeof document === 'undefined' || document.visibilityState === 'visible')
+        ) {
+          void supabase.auth.startAutoRefresh().catch(() => {});
+        }
       }
     });
 

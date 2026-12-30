@@ -76,14 +76,15 @@ export const getWorkerRoleMeta = (role: WorkerRole): WorkerRoleOption => {
 
 /**
  * Regras da igreja local (ICM):
- * - Quarta-feira (Culto das Senhoras): realizado pelas irmãs, só tem obreiro no Portão.
- * - Segunda-feira (Glorificação): não tem Palavra de obreiro (apenas Portão e Louvor).
+ * - Quarta-feira (Culto das Senhoras): realizado pelas irmãs, só tem obreiro no Portão (sem Louvor, Palavra nem Culto Profético).
+ * - Segunda-feira (Glorificação): não tem Palavra de obreiro (apenas Portão, Louvor e Culto Profético).
+ * - EBD (Domingo manhã): não tem Culto Profético.
  */
 export const isServiceTypeEligibleForRole = (
   serviceTypeKey: string,
   role: 'gate' | 'praise' | 'word' | 'propheticMeeting'
 ): boolean => {
-  if (role === 'propheticMeeting') return serviceTypeKey !== 'ebd';
+  if (role === 'propheticMeeting') return serviceTypeKey !== 'ebd' && serviceTypeKey !== 'quarta';
   if (role === 'gate') return true;
   if (serviceTypeKey === 'quarta') return false;
   if (serviceTypeKey === 'segunda' && role === 'word') return false;

@@ -12,7 +12,7 @@ export interface ChangelogRelease {
   items: ReleaseNoteItem[];
 }
 
-export const APP_VERSION = '2.7.3';
+export const APP_VERSION = '2.7.4';
 export const APP_LAST_SEEN_KEY = 'gestao_culto_last_seen_version';
 
 export const DEVELOPER_INFO = {
@@ -33,6 +33,20 @@ export const DEVELOPER_INFO = {
  *    de utils/userManualPdfGenerator.ts (sem criar seção de novidades no fim do PDF).
  */
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '2.7.4',
+    date: 'Dezembro/2026',
+    headline: 'Culto Profético Oculto na Quarta-feira',
+    items: [
+      {
+        icon: 'event_busy',
+        title: 'Quarta-feira (Senhoras) Apenas com Portão',
+        badge: 'Corrigido',
+        description:
+          'O campo Reunião de Culto Profético agora fica oculto e é desconsiderado na Quarta-feira (Culto das Senhoras) — em Novo Culto, Histórico, Ranking de Obreiros, Sugestão de Escala, Relatório Pastoral e no Manual em PDF.',
+      },
+    ],
+  },
   {
     version: '2.7.3',
     date: 'Dezembro/2026',

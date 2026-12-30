@@ -344,6 +344,9 @@ const ServiceForm: React.FC<Props> = ({
     if (dateInfo.isThursday) {
       finalDraft.roles = { ...finalDraft.roles, word: finalDraft.roles.praise };
     }
+    if (dateInfo.isWednesday || finalDraft.description === 'EBD') {
+      finalDraft.roles = { ...finalDraft.roles, propheticMeeting: '' };
+    }
     onSave(finalDraft);
     setShowSuccessModal(true);
   };
@@ -740,11 +743,18 @@ const ServiceForm: React.FC<Props> = ({
                     value={draft.date}
                     onChange={(e) => {
                       const newDate = e.target.value;
-                      setDraft(prev => ({
-                        ...prev,
-                        date: newDate,
-                        description: newDate ? normalizeServiceDescription(newDate, prev.description) : prev.description,
-                      }));
+                      setDraft(prev => {
+                        const nextDesc = newDate ? normalizeServiceDescription(newDate, prev.description) : prev.description;
+                        const hideProphetic = nextDesc === 'EBD' || nextDesc === 'QUARTA-FEIRA';
+                        return {
+                          ...prev,
+                          date: newDate,
+                          description: nextDesc,
+                          roles: hideProphetic && prev.roles.propheticMeeting
+                            ? { ...prev.roles, propheticMeeting: '' }
+                            : prev.roles,
+                        };
+                      });
                     }}
                     className="w-full bg-transparent font-black text-lg text-slate-900 text-center outline-none py-2"
                   />
@@ -784,7 +794,7 @@ const ServiceForm: React.FC<Props> = ({
                 </div>
               )}
 
-              {draft.description !== 'EBD' && (
+              {draft.description !== 'EBD' && !dateInfo.isWednesday && (
                 <div className="flex flex-col pt-2">
                   <Label>Reunião de Culto Profético</Label>
                   <FormInput>

@@ -824,7 +824,7 @@ export const generateUserManualPdf = async (
       purpose: 'Formulário principal para lançar um novo culto ou editar um registro vindo do Histórico.',
       bullets: [
         'Data e tipo automático: reconhece Segunda (Glorificação), Quarta (Senhoras) e Quinta (Oração). No domingo, permite alternar entre EBD e DOM (noite).',
-        'Reunião de Culto Profético: posicionada logo abaixo da data, registra o irmão cadastrado responsável (exceto na EBD, onde fica oculta; não aceita Visitante nem Transmissão e não sai no compartilhamento rápido dos hinos).',
+        'Reunião de Culto Profético: posicionada logo abaixo da data, registra o irmão cadastrado responsável (oculta na EBD e na Quarta-feira das Senhoras; não aceita Visitante nem Transmissão e não sai no compartilhamento rápido dos hinos).',
         'Seleção de louvores com filtros diretos: botões Todos, Coletânea 2018, Coletânea 2027, CIAS e Avulsos ficam acima da busca, com filtro de categoria logo abaixo. Digitar um número com uma edição selecionada filtra somente aquela coletânea.',
         'Contagem anual e alerta pela data do culto: o número de vezes cantadas e os dias desde a última vez consideram apenas o ano da data marcada no formulário (reiniciando na virada de ano), comparando com a data do culto e não com a data de hoje.',
         'Lista ordenada e completa: exibe todos os hinos adicionados com numeração sequencial (#1, #2, #3...), nomes completos dos grupos e reorganização por arrastar e soltar.',
@@ -965,7 +965,7 @@ export const generateUserManualPdf = async (
       purpose: 'Apoia a montagem equilibrada da escala semanal destacando quem atuou menos em cada dia.',
       bullets: [
         'Filtre por GERAL, SEGUNDA, TERÇA, QUARTA, QUINTA, SÁBADO, EBD e DOM.',
-        'Respeita automaticamente as funções válidas de cada tipo de culto (por exemplo, Quarta apenas Portão e Culto Profético; EBD sem Culto Profético).',
+        'Respeita automaticamente as funções válidas de cada tipo de culto (por exemplo, Quarta apenas Portão; EBD sem Culto Profético).',
       ],
       tip: 'Utilize as sugestões como ponto de partida para distribuir oportunidades sem sobrecarregar sempre os mesmos irmãos.',
     },
@@ -1247,7 +1247,7 @@ export const generateUserManualPdf = async (
       ],
       [
         'Quarta-feira (Senhoras)',
-        'Registra e contabiliza apenas Portão e Culto Profético.',
+        'Registra e contabiliza apenas a função Portão.',
         'Não sugere Louvor nem Palavra neste dia.',
       ],
       [
@@ -1267,7 +1267,7 @@ export const generateUserManualPdf = async (
       ],
       [
         'Reunião de Culto Profético',
-        'Sempre 1 irmão cadastrado (sem Visitante/Transmissão). Oculta na EBD.',
+        'Sempre 1 irmão cadastrado (sem Visitante/Transmissão). Oculta na EBD e na Quarta.',
         'Soma no Ranking e Sugestão Escala; fica fora do envio rápido de hinos.',
       ],
       [

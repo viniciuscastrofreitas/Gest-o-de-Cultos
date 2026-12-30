@@ -9,7 +9,7 @@ const CULTOS = [
   { id: 'GERAL', label: 'GERAL', fullName: 'GERAL', roles: ['gate', 'praise', 'word', 'propheticMeeting'] },
   { id: 'SEG', label: 'SEGUNDA', fullName: 'SEGUNDA-FEIRA', roles: ['gate', 'praise', 'propheticMeeting'] },
   { id: 'TER', label: 'TERÇA', fullName: 'TERÇA-FEIRA', roles: ['gate', 'praise', 'word', 'propheticMeeting'] },
-  { id: 'QUA', label: 'QUARTA', fullName: 'QUARTA-FEIRA', roles: ['gate', 'propheticMeeting'] },
+  { id: 'QUA', label: 'QUARTA', fullName: 'QUARTA-FEIRA', roles: ['gate'] },
   { id: 'QUI', label: 'QUINTA', fullName: 'QUINTA-FEIRA', roles: ['gate', 'praise', 'word', 'propheticMeeting'] },
   { id: 'SÁB', label: 'SÁBADO', fullName: 'SÁBADO', roles: ['gate', 'praise', 'word', 'propheticMeeting'] },
   { id: 'EBD', label: 'EBD', fullName: 'EBD', roles: ['gate', 'praise', 'word'] },
@@ -28,7 +28,7 @@ const WorkerStats: React.FC<Props> = ({ history, workers, workerRoles, yearScope
     return officialWorkers.map(name => {
       const filtered = history.filter(r => {
         if (dayFullName && r.description !== dayFullName) return false;
-        if (role === 'propheticMeeting' && r.description === 'EBD') return false;
+        if (role === 'propheticMeeting' && (r.description === 'EBD' || r.description === 'QUARTA-FEIRA')) return false;
         
         const value = r.roles[role];
         if (!value) return false;

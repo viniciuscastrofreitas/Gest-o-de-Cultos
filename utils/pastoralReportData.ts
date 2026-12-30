@@ -798,7 +798,9 @@ export const buildPastoralReportData = (
       : '';
 
     const propheticClean =
-      typeKey !== 'ebd' && r.roles?.propheticMeeting ? r.roles.propheticMeeting.trim() : '';
+      typeKey !== 'ebd' && typeKey !== 'quarta' && r.roles?.propheticMeeting
+        ? r.roles.propheticMeeting.trim()
+        : '';
     const spiritualGiftsLabel =
       r.spiritualGifts?.hasGifts === true
         ? `Sim (${r.spiritualGifts.count || 0})`
@@ -1354,7 +1356,7 @@ export const buildPastoralReportData = (
     }
     if (r.roles?.praise) recordLastDate(r.roles.praise.trim(), r.date);
     if (r.roles?.word) recordLastDate(r.roles.word.trim(), r.date);
-    if (r.roles?.propheticMeeting && r.description !== 'EBD') {
+    if (r.roles?.propheticMeeting && r.description !== 'EBD' && r.description !== 'QUARTA-FEIRA') {
       recordLastDate(r.roles.propheticMeeting.trim(), r.date);
     }
   }
@@ -1480,7 +1482,7 @@ export const buildPastoralReportData = (
       }
     }
 
-    // Reunião de Culto Profético (exceto EBD)
+    // Reunião de Culto Profético (exceto EBD e Quarta)
     if (propheticEligible && r.roles?.propheticMeeting) {
       const pName = r.roles.propheticMeeting.trim();
       if (!RESERVED_WORKERS.has(pName.toUpperCase())) {
