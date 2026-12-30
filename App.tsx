@@ -16,7 +16,7 @@ import WorkerManager from './components/WorkerManager';
 import CollectionsManager from './components/CollectionsManager';
 import AttendanceAnalytics from './components/AttendanceAnalytics';
 import PastoralReport from './components/PastoralReport';
-import AuthForm from './components/AuthForm';
+import AuthForm, { AuthMode } from './components/AuthForm';
 import { initDB, saveData, loadData, getImmediateCachedData } from './db';
 import { supabase } from './supabase';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -128,6 +128,7 @@ const App: React.FC = () => {
   const [whatsNewReleases, setWhatsNewReleases] = useState<ChangelogRelease[]>(CHANGELOG_RELEASES);
   const [user, setUser] = useState<any>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthMode>('login');
   const [syncStatus, setSyncStatus] = useState<'synced' | 'syncing' | 'local' | 'error'>('local');
   const currentCalendarYear = new Date().getFullYear();
   const [yearScope, setYearScope] = useState<number | 'all'>(() => new Date().getFullYear());
@@ -540,10 +541,15 @@ const App: React.FC = () => {
 
     const {
       data: { subscription: authSub },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       const newUser = session?.user ?? null;
       userRef.current = newUser;
       setUser(newUser);
+      if (event === 'PASSWORD_RECOVERY' && newUser) {
+        setAuthModalMode('update-password');
+        setShowAuthModal(true);
+        return;
+      }
       if (!newUser) {
         hasCheckedCloudRef.current = false;
         setHasCheckedCloud(false);
@@ -1432,14 +1438,45 @@ const App: React.FC = () => {
       )}
 
       {showAuthModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-6">
-          <div className="absolute inset-0 bg-[#172c31]/90 backdrop-blur-md" onClick={() => setShowAuthModal(false)} />
-          <div className="relative w-full max-w-sm bg-[#294e56] rounded-[3rem] p-10 shadow-2xl border border-white/15 animate-scaleUp">
-            <div className="flex justify-between items-center mb-8">
-               <h3 className="text-white font-black text-xl uppercase tracking-tighter">Login Cloud</h3>
-               <button onClick={() => setShowAuthModal(false)} className="text-white/40 hover:text-white"><span className="material-icons">close</span></button>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6">
+          <div
+            className="absolute inset-0 bg-[#172c31]/90 backdrop-blur-md"
+            onClick={() => {
+              setShowAuthModal(false);
+              setAuthModalMode('login');
+            }}
+          />
+          <div className="relative w-full max-w-sm bg-[#294e56] rounded-[2.5rem] p-7 sm:p-8 shadow-2xl border border-white/15 border-t-4 border-t-[#b41926] animate-scaleUp max-h-[92vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-5">
+              <h3 className="text-white font-black text-lg uppercase tracking-tighter">
+                {authModalMode === 'signup'
+                  ? 'Criar Conta'
+                  : authModalMode === 'forgot'
+                  ? 'Recuperar Senha'
+                  : authModalMode === 'update-password'
+                  ? 'Nova Senha'
+                  : 'Login Nuvem'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAuthModal(false);
+                  setAuthModalMode('login');
+                }}
+                aria-label="Fechar janela de login"
+                className="text-white/50 hover:text-white transition-colors"
+              >
+                <span className="material-icons">close</span>
+              </button>
             </div>
-            <AuthForm onSuccess={() => setShowAuthModal(false)} />
+            <AuthForm
+              initialMode={authModalMode}
+              onModeChange={setAuthModalMode}
+              onSuccess={() => {
+                setShowAuthModal(false);
+                setAuthModalMode('login');
+              }}
+            />
           </div>
         </div>
       )}

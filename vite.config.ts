@@ -52,6 +52,8 @@ export default defineConfig(({ mode }) => {
             navigateFallback: '/index.html',
             navigateFallbackDenylist: [
               /^\/assets\//,
+              /^\/privacidade\.html$/,
+              /^\/termos\.html$/,
               /^\/sw\.js$/,
               /^\/registerSW\.js$/,
               /^\/workbox-/,

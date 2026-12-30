@@ -12,7 +12,7 @@ export interface ChangelogRelease {
   items: ReleaseNoteItem[];
 }
 
-export const APP_VERSION = '2.6.0';
+export const APP_VERSION = '2.7.3';
 export const APP_LAST_SEEN_KEY = 'gestao_culto_last_seen_version';
 
 export const DEVELOPER_INFO = {
@@ -27,11 +27,75 @@ export const DEVELOPER_INFO = {
  * Histórico de atualizações (a mais recente sempre no topo).
  * CHECKLIST OBRIGATÓRIO AO CONCLUIR QUALQUER MELHORIA PARA OS USUÁRIOS:
  * 1. Atualize APP_VERSION acima (ex.: 2.6.0 -> 2.6.1 ou 2.7.0).
- * 2. Adicione o novo bloco no topo de CHANGELOG_RELEASES (alimenta automaticamente
- *    os cards de "Novidades" E o quadro de novidades do Manual em PDF).
- * 3. Se mudou o passo a passo de alguma aba, atualize também utils/userManualPdfGenerator.ts.
+ * 2. Adicione o novo bloco no topo de CHANGELOG_RELEASES (alimenta os cards de
+ *    "Novidades" exibidos dentro do aplicativo após atualizar).
+ * 3. Integre a mudança de forma contínua diretamente no capítulo/aba correspondente
+ *    de utils/userManualPdfGenerator.ts (sem criar seção de novidades no fim do PDF).
  */
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '2.7.3',
+    date: 'Dezembro/2026',
+    headline: 'Manual do Usuário Totalmente Reformulado',
+    items: [
+      {
+        icon: 'menu_book',
+        title: 'Leitura Contínua em 7 Capítulos',
+        badge: 'Atualizado',
+        description:
+          'O Manual do Usuário em PDF foi reescrito do início ao fim para integrar todos os recursos atuais no próprio texto (incluindo conta na nuvem, login Google e recomendação de e-mail da igreja), sem blocos de novidades soltos ao final.',
+      },
+    ],
+  },
+  {
+    version: '2.7.2',
+    date: 'Dezembro/2026',
+    headline: 'Dica de E-mail Próprio da Igreja no Acesso',
+    items: [
+      {
+        icon: 'tips_and_updates',
+        title: 'Orientação para Conta Compartilhada da Igreja',
+        badge: 'Melhorado',
+        description:
+          'A tela de login e cadastro agora recomenda o uso de um e-mail próprio da igreja para facilitar o compartilhamento entre os gestores do relatório e manter todo o histórico reunido em uma única conta.',
+      },
+    ],
+  },
+  {
+    version: '2.7.1',
+    date: 'Dezembro/2026',
+    headline: 'Acesso Rápido com Conta Google',
+    items: [
+      {
+        icon: 'login',
+        title: 'Entrar e Cadastrar com Google',
+        badge: 'Novo',
+        description:
+          'Agora você pode entrar ou criar sua conta em um toque usando sua conta Google diretamente na janela de Login Nuvem — além da opção tradicional com e-mail e senha.',
+      },
+    ],
+  },
+  {
+    version: '2.7.0',
+    date: 'Dezembro/2026',
+    headline: 'Cadastro Próprio e Recuperação de Senha',
+    items: [
+      {
+        icon: 'person_add',
+        title: 'Crie Sua Própria Conta na Nuvem',
+        badge: 'Novo',
+        description:
+          'Na tela de login, agora existe a aba "Criar conta": qualquer pessoa pode criar seu próprio acesso com e-mail e senha sem depender de liberação manual. Cada conta mantém seus cultos salvos de forma privada.',
+      },
+      {
+        icon: 'lock_reset',
+        title: 'Recuperação de Senha e Visualizar Senha',
+        badge: 'Novo',
+        description:
+          'Adicionamos a opção "Esqueci minha senha" com envio de link por e-mail para cadastrar uma nova senha, além do ícone de olho para conferir a senha digitada.',
+      },
+    ],
+  },
   {
     version: '2.6.0',
     date: 'Dezembro/2026',

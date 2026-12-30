@@ -3,11 +3,9 @@
 Sempre que uma melhoria, correção visível ou novo recurso for entregue:
 
 1. **Atualizar `utils/appInfo.ts`:**
-   - Incrementar `APP_VERSION` (ex.: `2.6.0` → `2.6.1` para correções, ou `2.7.0` para novidades).
-   - Adicionar um novo bloco no topo de `CHANGELOG_RELEASES` com cards claros em português.
-   - Esse único arquivo alimenta automaticamente:
-     - Os **cards de "Novidades"** (`WhatsNewModal`) exibidos na primeira abertura após atualizar.
-     - O quadro **"Novidades da Versão"** dentro do **Manual do Usuário em PDF**.
-2. **Atualizar o guia do Manual (`utils/userManualPdfGenerator.ts`):**
-   - Sempre que mudar o fluxo de alguma aba, ajustar a descrição da aba correspondente e, se aplicável, o resumo em `components/BackupRestore.tsx`.
+   - Incrementar `APP_VERSION` (ex.: `2.7.2` → `2.7.3` para ajustes, ou `2.8.0` para novidades).
+   - Adicionar um novo bloco no topo de `CHANGELOG_RELEASES` com cards claros em português (alimenta o `WhatsNewModal` exibido dentro do app na primeira abertura após atualizar).
+2. **Atualizar o texto contínuo do Manual (`utils/userManualPdfGenerator.ts`):**
+   - Integrar a novidade **diretamente no capítulo/aba correspondente** do manual, com redação contínua e natural — **sem** anexar blocos ou listas de "Novidades da Versão" ao final do PDF.
+   - Se a estrutura ou o resumo mudar, atualizar também `components/BackupRestore.tsx`.
 3. **Verificar compilação e lint** (`compile_applet` + `lint_applet`) antes de concluir.

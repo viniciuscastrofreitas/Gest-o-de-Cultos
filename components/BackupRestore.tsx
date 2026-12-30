@@ -365,7 +365,7 @@ const BackupRestore: React.FC<Props> = ({
                   Manual do Usuário (PDF)
                 </h3>
                 <p className="text-slate-500 text-xs font-semibold mt-1 leading-relaxed">
-                  Edição atualizada (v{APP_VERSION}) com passo a passo ilustrado, sumário com páginas reais, todas as 13 abas, Texto Bíblico em 3 campos, cobertura por categoria, Relatório Individual por Obreiro, edição de obreiros, contagem anual de louvores, Culto Profético, Dons Espirituais e novidades da versão.
+                  Guia completo e contínuo (v{APP_VERSION}) com sumário de páginas reais, instalação, conta na nuvem e login Google, todas as 13 abas, regras da igreja e perguntas frequentes — tudo integrado no texto, sem blocos de atualização soltos ao final.
                 </p>
               </div>
             </div>
@@ -413,7 +413,7 @@ const BackupRestore: React.FC<Props> = ({
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-4 border-t border-slate-100">
             <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
               <span className="text-[9px] font-black text-indigo-500 uppercase tracking-widest block">Capítulos</span>
-              <span className="text-slate-900 font-black text-sm mt-0.5 block">6 Seções</span>
+              <span className="text-slate-900 font-black text-sm mt-0.5 block">7 Seções</span>
             </div>
             <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
               <span className="text-[9px] font-black text-emerald-600 uppercase tracking-widest block">Cobertura</span>
@@ -436,12 +436,13 @@ const BackupRestore: React.FC<Props> = ({
               </h4>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-700">
                 {[
-                  { n: '01', t: 'O que é o App e Como Funciona', d: 'Diagrama Offline + Nuvem, status do topo e seletor de ano.' },
-                  { n: '02', t: 'Instalação (PWA)', d: 'Passo a passo ilustrado para Android, iPhone/iPad e computador.' },
-                  { n: '03', t: 'Mapa Rápido das 13 Abas', d: 'Tabela de consulta e exemplo de rotina semanal e mensal.' },
-                  { n: '04', t: 'Guia Detalhado (Abas 1 a 13)', d: 'Busca com filtros, contagem anual, edição de obreiros e Relatório Individual.' },
-                  { n: '05', t: 'Regras Padrão da Igreja', d: 'Alpendre, Quarta, EBD, Culto Profético, Dons, virada de ano e renomeação.' },
-                  { n: '06', t: 'Dúvidas Frequentes', d: 'Offline, virada de ano, edição de obreiros, multi-aparelho e backup.' },
+                  { n: '01', t: 'Visão Geral e Como Funciona', d: 'Fluxo offline + nuvem, indicadores do topo e seletor de ano.' },
+                  { n: '02', t: 'Instalação (PWA)', d: 'Passo a passo para Android, iPhone/iPad (Safari) e computador.' },
+                  { n: '03', t: 'Conta na Nuvem e Acesso', d: 'Cadastro próprio, Google, e-mail da igreja e recuperação de senha.' },
+                  { n: '04', t: 'Mapa Rápido das 13 Abas', d: 'Tabela de consulta e rotina sugerida semanal e mensal.' },
+                  { n: '05', t: 'Guia Detalhado (Abas 1 a 13)', d: 'Cada recurso explicado de forma contínua e prática.' },
+                  { n: '06', t: 'Regras Padrão da Igreja', d: 'Alpendre, dias especiais, Culto Profético, Dons e privacidade.' },
+                  { n: '07', t: 'Dúvidas Frequentes e Suporte', d: 'Respostas diretas para acesso, offline, relatórios e backups.' },
                 ].map((ch) => (
                   <div key={ch.n} className="bg-white border border-slate-200/80 rounded-xl p-3 flex items-start gap-3">
                     <span className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 font-black text-[10px] flex items-center justify-center shrink-0">
