@@ -12,7 +12,7 @@ export interface ChangelogRelease {
   items: ReleaseNoteItem[];
 }
 
-export const APP_VERSION = '2.7.4';
+export const APP_VERSION = '2.9.1';
 export const APP_LAST_SEEN_KEY = 'gestao_culto_last_seen_version';
 
 export const DEVELOPER_INFO = {
@@ -33,6 +33,118 @@ export const DEVELOPER_INFO = {
  *    de utils/userManualPdfGenerator.ts (sem criar seção de novidades no fim do PDF).
  */
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '2.9.1',
+    date: 'Dezembro/2026',
+    headline: 'Guia Visual de Instalação para iPhone/iPad e Botão Copiar Link',
+    items: [
+      {
+        icon: 'install_mobile',
+        title: 'Passo a Passo Ilustrado no Botão Instalar App',
+        badge: 'Melhorado',
+        description:
+          'No iPhone e iPad, tocar em "Instalar App" agora abre um mini-guia visual mostrando o botão Compartilhar, a linha "+ Adicionar à Tela de Início" destacada, o aviso para conferir o endereço correto do app e a dica de "Editar Ações" caso a opção esteja oculta.',
+      },
+      {
+        icon: 'content_copy',
+        title: 'Botão Copiar Link em Um Toque',
+        badge: 'Novo',
+        description:
+          'Adicionamos o botão "Copiar link do app" no guia de instalação (inclusive no aviso do WhatsApp/Instagram) para facilitar abrir o aplicativo diretamente no Safari ou Chrome.',
+      },
+    ],
+  },
+  {
+    version: '2.9.0',
+    date: 'Dezembro/2026',
+    headline: 'Manual Interativo Dentro do App e Sem Nome de Igreja',
+    items: [
+      {
+        icon: 'auto_stories',
+        title: 'Leia o Manual Clicando nos Módulos',
+        badge: 'Novo',
+        description:
+          'Na aba Backup / Nuvem / Manual, os 7 capítulos do manual agora são botões clicáveis que abrem a leitura diretamente no aplicativo — com atalhos no topo, mapa clicável das 13 abas (Capítulo 04 → 05), accordions e perguntas frequentes. O botão para baixar tudo em PDF continua disponível.',
+      },
+      {
+        icon: 'edit_note',
+        title: 'Manual Focado no Aplicativo',
+        badge: 'Atualizado',
+        description:
+          'Removemos o nome da igreja da capa, do cabeçalho das páginas, do encerramento e dos textos do manual (tanto na leitura no app quanto no PDF), mantendo o conteúdo genérico e focado apenas no uso do Gestão de Culto.',
+      },
+    ],
+  },
+  {
+    version: '2.8.2',
+    date: 'Dezembro/2026',
+    headline: 'Instruções de Instalação Atualizadas e Ícone "Gestão de Culto"',
+    items: [
+      {
+        icon: 'install_mobile',
+        title: 'Passo a Passo Correto para Cada Aparelho',
+        badge: 'Atualizado',
+        description:
+          'O guia de instalação no app e no Manual em PDF agora traz instruções separadas e atuais para Android (Chrome, Samsung Internet e Edge), iPhone/iPad (Safari, Chrome e Edge, incluindo iPadOS) e Computador (Chrome, Edge e Safari), com alerta para abrir fora do WhatsApp/Instagram.',
+      },
+      {
+        icon: 'apps',
+        title: 'Nome "Gestão de Culto" e Cor Oficial no Ícone',
+        badge: 'Melhorado',
+        description:
+          'O aplicativo instalado agora aparece como "Gestão de Culto" na tela inicial (em vez de "Relatório") e usa a cor oficial #213d44 na barra e na abertura.',
+      },
+    ],
+  },
+  {
+    version: '2.8.1',
+    date: 'Dezembro/2026',
+    headline: 'Salvar Relatório com Qualquer Campo Preenchido',
+    items: [
+      {
+        icon: 'save',
+        title: 'Salvamento Liberado Mesmo Sem Louvores',
+        badge: 'Melhorado',
+        description:
+          'Em Novo Culto, agora é possível salvar o relatório assim que qualquer campo estiver preenchido (louvor, escala, Culto Profético, texto bíblico, dons espirituais ou frequência) — sem exigir que haja hinos lançados.',
+      },
+    ],
+  },
+  {
+    version: '2.8.0',
+    date: 'Dezembro/2026',
+    headline: 'Backup Completo, Sincronização de Lacunas e Regras Alinhadas',
+    items: [
+      {
+        icon: 'backup',
+        title: 'Backup JSON Completo e Lacunas na Nuvem',
+        badge: 'Novo',
+        description:
+          'O arquivo de backup (.json) agora salva e restaura também o nome da igreja, a lista de obreiros e as lacunas ignoradas — que agora também sincronizam automaticamente entre aparelhos conectados à mesma conta.',
+      },
+      {
+        icon: 'fact_check',
+        title: 'Quinta-feira, Quarta-feira e EBD Totalmente Alinhados',
+        badge: 'Corrigido',
+        description:
+          'A Quinta-feira (Oração) passa a seguir o campo único de Dirigente (Louvor / Palavra) também em Sugestão de Escala e Lacunas de Dados, sem alertas falsos. O Culto Profético e os dados da EBD também ficaram padronizados em todos os relatórios e cartões.',
+      },
+      {
+        icon: 'date_range',
+        title: 'Virada de Ano e Filtro Personalizado Mais Precisos',
+        badge: 'Corrigido',
+        description:
+          'As Lacunas de Dados iniciam o ano vigente de forma limpa (sem olhar para 31/12 em 1º de janeiro) e o filtro personalizado do Relatório Pastoral preserva suas datas escolhidas ao alternar atalhos.',
+      },
+      {
+        icon: 'forum',
+        title: 'Janelas de Confirmação Integradas ao Visual',
+        badge: 'Melhorado',
+        description:
+          'As confirmações e avisos de Backup, Aprendizado e Coletâneas agora usam caixas próprias do aplicativo no padrão visual oficial, substituindo os alertas antigos do navegador.',
+      },
+    ],
+  },
   {
     version: '2.7.4',
     date: 'Dezembro/2026',

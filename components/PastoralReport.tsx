@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { CatalogEdition, PraiseLearningItem, ServiceRecord, WorkerRolesMap } from '../types';
 import {
   buildPastoralReportData,
@@ -20,6 +20,7 @@ interface Props {
   learningList: PraiseLearningItem[];
   churchName: string;
   yearScope: number | 'all';
+  ignoredGaps?: string[];
 }
 
 type PeriodPreset = 'scope' | 's1' | 's2' | 'month' | '30d' | '90d' | 'custom';
@@ -388,6 +389,7 @@ const PastoralReport: React.FC<Props> = ({
   learningList,
   churchName,
   yearScope,
+  ignoredGaps,
 }) => {
   const currentYear = new Date().getFullYear();
   const baseYear = yearScope === 'all' ? currentYear : yearScope;
@@ -512,15 +514,18 @@ const PastoralReport: React.FC<Props> = ({
     null
   );
 
+  const prevYearScopeRef = useRef<number | 'all'>(yearScope);
   useEffect(() => {
-    if (preset === 'scope' || preset === 's1' || preset === 's2' || preset === 'month') {
+    if (prevYearScopeRef.current === yearScope) {
       return;
     }
+    prevYearScopeRef.current = yearScope;
     if (yearScope !== 'all') {
+      const currentYear = new Date().getFullYear();
       setCustomStart(`${yearScope}-01-01`);
-      setCustomEnd(`${yearScope}-12-31`);
+      setCustomEnd(yearScope === currentYear ? toIsoDate(new Date()) : `${yearScope}-12-31`);
     }
-  }, [yearScope, preset]);
+  }, [yearScope]);
 
   useEffect(() => {
     try {
@@ -652,6 +657,7 @@ const PastoralReport: React.FC<Props> = ({
       ...sections,
       includeWorkerProfiles: sections.includeWorkers && sections.includeWorkerProfiles,
       workerRoles,
+      ignoredGaps,
     });
   }, [
     history,
@@ -665,6 +671,7 @@ const PastoralReport: React.FC<Props> = ({
     recipient,
     notes,
     sections,
+    ignoredGaps,
   ]);
 
   const handleDownloadPdf = async () => {

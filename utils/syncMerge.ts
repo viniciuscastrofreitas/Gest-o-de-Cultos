@@ -342,6 +342,25 @@ export const mergeAppData = (
     mergedChurch = remoteChurch;
   }
 
+  // Merge ignoredGaps (lacunas ignoradas em Histórico) com carimbo independente
+  const localIgnoredGaps = Array.isArray(local.ignoredGaps) ? local.ignoredGaps : [];
+  const remoteIgnoredGaps = Array.isArray(remote.ignoredGaps) ? remote.ignoredGaps : [];
+  const localIgnoredTs = localMeta.ignoredGaps || 0;
+  const remoteIgnoredTs = remoteMeta.ignoredGaps || 0;
+  let mergedIgnoredGaps = localIgnoredGaps;
+
+  if (localIgnoredTs > remoteIgnoredTs) {
+    mergedIgnoredGaps = Array.from(new Set(localIgnoredGaps));
+    if (!arraysEqual(mergedIgnoredGaps, remoteIgnoredGaps)) shouldPushToCloud = true;
+  } else if (remoteIgnoredTs > localIgnoredTs) {
+    mergedIgnoredGaps = Array.from(new Set(remoteIgnoredGaps));
+  } else {
+    mergedIgnoredGaps = Array.from(new Set([...remoteIgnoredGaps, ...localIgnoredGaps]));
+    if (localIgnoredGaps.some((g) => !remoteIgnoredGaps.includes(g))) {
+      shouldPushToCloud = true;
+    }
+  }
+
   const mergedMetaUpdatedAt = {
     churchName: Math.max(localChurchTs, remoteChurchTs),
     customSongs: Math.max(localSongsTs, remoteSongsTs),
@@ -349,6 +368,7 @@ export const mergeAppData = (
     workerRoles: Math.max(localRolesTs, remoteRolesTs),
     praiseCollection: Math.max(localCollectionTs, remoteCollectionTs),
     praiseCollection2027: Math.max(local2027Ts, remote2027Ts),
+    ignoredGaps: Math.max(localIgnoredTs, remoteIgnoredTs),
   };
 
   const changedFromLocal =
@@ -363,6 +383,7 @@ export const mergeAppData = (
     !workerRolesEqual(mergedWorkerRoles, localWorkerRoles) ||
     !arraysEqual(mergedCollection, localCollection) ||
     !arraysEqual(mergedCollection2027, local2027) ||
+    !arraysEqual(mergedIgnoredGaps, localIgnoredGaps) ||
     mergedChurch !== localChurch ||
     !arraysEqual(mergedDeletedIds, localDeleted);
 
@@ -377,6 +398,7 @@ export const mergeAppData = (
       learningList: mergedLearningList,
       praiseCollection: mergedCollection,
       praiseCollection2027: mergedCollection2027,
+      ignoredGaps: mergedIgnoredGaps,
       deletedIds: mergedDeletedIds,
       metaUpdatedAt: mergedMetaUpdatedAt,
       localUpdatedAt: changedFromLocal ? Date.now() : (local.localUpdatedAt || Date.now()),

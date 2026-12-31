@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ServiceOriginEdition, ServiceRecord } from '../types';
 import { ReportModal } from './ReportModal';
-import { DAY_NAMES_SHORT, parseLocalDate, normalizeServiceDescription } from '../utils/dateUtils';
+import { DAY_NAMES_SHORT, parseLocalDate, normalizeServiceDescription, isEbdService, allowsPropheticMeeting } from '../utils/dateUtils';
 import { CATALOG_2027, matchesSongSearch } from '../utils/praiseCatalog';
 
 interface Props {
@@ -10,6 +10,8 @@ interface Props {
   yearScope?: number | 'all';
   workers?: string[];
   fullSongList?: string[];
+  ignoredGaps?: string[];
+  onChangeIgnoredGaps?: (next: string[]) => void;
   onDelete: (id: string) => void;
   onEdit: (record: ServiceRecord) => void;
   onClearAll: () => void;
@@ -23,7 +25,9 @@ const HistoryList: React.FC<Props> = ({
   fullHistory,
   yearScope,
   workers = [], 
-  fullSongList = [], 
+  fullSongList = [],
+  ignoredGaps: ignoredGapsProp,
+  onChangeIgnoredGaps,
   onDelete, 
   onEdit, 
   externalFilter, 
@@ -41,33 +45,42 @@ const HistoryList: React.FC<Props> = ({
   const [filterEdition, setFilterEdition] = useState<'' | ServiceOriginEdition>('');
 
   const [isFiltersExpanded, setIsFiltersExpanded] = useState(false);
-  const [ignoredGaps, setIgnoredGaps] = useState<string[]>(() => {
+  const [localIgnoredGaps, setLocalIgnoredGaps] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('ignored_gaps_v1');
       return saved ? JSON.parse(saved) : [];
-    } catch (e) {
+    } catch {
       return [];
     }
   });
+  const ignoredGaps = ignoredGapsProp ?? localIgnoredGaps;
 
-  const handleIgnoreGap = (date: string, type: string) => {
-    const key = `${date}_${type}`;
-    const updated = [...ignoredGaps, key];
-    setIgnoredGaps(updated);
+  const updateIgnoredGaps = (updated: string[]) => {
+    const deduped = Array.from(new Set(updated));
+    if (onChangeIgnoredGaps) {
+      onChangeIgnoredGaps(deduped);
+    } else {
+      setLocalIgnoredGaps(deduped);
+    }
     try {
-      localStorage.setItem('ignored_gaps_v1', JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
+      if (deduped.length > 0) {
+        localStorage.setItem('ignored_gaps_v1', JSON.stringify(deduped));
+      } else {
+        localStorage.removeItem('ignored_gaps_v1');
+      }
+    } catch {
+      // ignore storage errors
     }
   };
 
+  const handleIgnoreGap = (date: string, type: string) => {
+    const key = `${date}_${type}`;
+    updateIgnoredGaps([...ignoredGaps, key]);
+  };
+
   const handleClearIgnoredGaps = () => {
-    setIgnoredGaps([]);
-    try {
-      localStorage.removeItem('ignored_gaps_v1');
-    } catch (e) {
-      console.error(e);
-    }
+    const currentYearPrefix = `${new Date().getFullYear()}-`;
+    updateIgnoredGaps(ignoredGaps.filter(key => !key.startsWith(currentYearPrefix)));
   };
 
   const [itemToDelete, setItemToDelete] = useState<string | null>(null);
@@ -190,14 +203,15 @@ const HistoryList: React.FC<Props> = ({
     const today = new Date();
     today.setHours(12, 0, 0, 0);
 
-    // Limit scanning exclusively to the current calendar year to ignore previous years completely
-    const startOfYear = new Date(today.getFullYear(), 0, 1, 12, 0, 0, 0);
+    // Limit scanning exclusively to the current calendar year (no lookback to Dec 31 on Jan 1)
+    const currentYear = today.getFullYear();
+    const startOfYear = new Date(currentYear, 0, 1, 12, 0, 0, 0);
     const timeDiff = today.getTime() - startOfYear.getTime();
-    const maxDays = Math.max(1, Math.ceil(timeDiff / (1000 * 60 * 60 * 24)));
+    const maxDays = Math.max(0, Math.round(timeDiff / (1000 * 60 * 60 * 24)));
 
     const sourceForGaps = fullHistory || history;
 
-    // Scan calendar days of the current year
+    // Scan completed calendar days of the current year
     for (let i = maxDays; i > 0; i--) {
       const d = new Date(today.getTime() - i * 24 * 60 * 60 * 1000);
       const dayOfWeek = d.getDay(); // 0 Sunday, 5 Friday
@@ -215,8 +229,8 @@ const HistoryList: React.FC<Props> = ({
       const dayNameStr = ['DOMINGO', 'SEGUNDA-FEIRA', 'TERÇA-FEIRA', 'QUARTA-FEIRA', 'QUINTA-FEIRA', 'SEXTA-FEIRA', 'SÁBADO'][dayOfWeek];
 
       if (dayOfWeek === 0) { // Sundays have EBD and DOM nighttime
-        const hasEBD = dayRecords.some(r => r.description === 'EBD');
-        const hasDOM = dayRecords.some(r => r.description === 'DOM' || r.description === 'DOMINGO');
+        const hasEBD = dayRecords.some(r => isEbdService(r.date, r.description));
+        const hasDOM = dayRecords.some(r => !isEbdService(r.date, r.description));
         if (!hasEBD) {
           calendarGaps.push({ date: dateQuery, type: 'missing_ebd', dayName: 'DOMINGO (ESCOLA BÍBLICA DOMINICAL - EBD)', formattedDate: formattedDateStr });
         }
@@ -226,7 +240,7 @@ const HistoryList: React.FC<Props> = ({
       } else { // Weekdays expecting Mon, Tue, Wed, Thu, Sat
         const expectedPrefix = dayNameStr.split('-')[0].toUpperCase();
         const hasRecord = dayRecords.some(r => {
-          const desc = r.description.toUpperCase();
+          const desc = normalizeServiceDescription(r.date, r.description).toUpperCase();
           return desc === dayNameStr || desc.includes(expectedPrefix);
         });
 
@@ -251,7 +265,7 @@ const HistoryList: React.FC<Props> = ({
       // Check attendance completeness (EBD or regular service)
       const desc = normalizeServiceDescription(r.date, r.description).toUpperCase();
       const att = r.attendance;
-      if (desc === 'EBD') {
+      if (isEbdService(r.date, r.description)) {
         const ebdTotal =
           (att?.ebdMembersAdult || 0) +
           (att?.ebdMembersCias || 0) +
@@ -268,13 +282,14 @@ const HistoryList: React.FC<Props> = ({
         }
       }
 
-      // Check worker roles expectations automatically
+      // Check worker roles expectations automatically (Thursday uses a single Dirigente saved in praise+word)
       const isSegment = (descVal: string, targets: string[]) => targets.some(t => descVal.includes(t));
 
       const expectedRoles: string[] = [];
-      if (desc === 'EBD' || desc === 'DOM' || desc === 'DOMINGO' || isSegment(desc, ['TERÇA', 'QUINTA', 'SÁBADO'])) {
+      const isThursday = isSegment(desc, ['QUINTA']);
+      if (isEbdService(r.date, r.description) || desc === 'DOM' || desc === 'DOMINGO' || isSegment(desc, ['TERÇA', 'SÁBADO'])) {
         expectedRoles.push('gate', 'praise', 'word');
-      } else if (isSegment(desc, ['SEGUNDA'])) {
+      } else if (isSegment(desc, ['SEGUNDA']) || isThursday) {
         expectedRoles.push('gate', 'praise');
       } else if (isSegment(desc, ['QUARTA'])) {
         expectedRoles.push('gate');
@@ -285,7 +300,14 @@ const HistoryList: React.FC<Props> = ({
       expectedRoles.forEach(role => {
         const val = r.roles[role as keyof typeof r.roles];
         if (!val || val.trim() === '') {
-          const rLabel = role === 'gate' ? 'Portão' : role === 'praise' ? 'Louvor' : 'Palavra';
+          const rLabel =
+            role === 'gate'
+              ? 'Portão'
+              : role === 'praise'
+              ? isThursday
+                ? 'Dirigente (Louvor / Palavra)'
+                : 'Louvor'
+              : 'Palavra';
           issues.push(`Sem escalação do obreiro para a função: "${rLabel}".`);
         }
       });
@@ -295,12 +317,17 @@ const HistoryList: React.FC<Props> = ({
       }
     });
 
+    const ignoredInCurrentYearCount = calendarGaps.filter(gap =>
+      ignoredGaps.includes(`${gap.date}_${gap.type}`)
+    ).length;
+
     return { 
       calendarGaps: filteredGaps, 
       allGapsCount: calendarGaps.length,
-      ignoredCount: ignoredGaps.length,
+      ignoredCount: ignoredInCurrentYearCount,
       recordCompleteness, 
-      maxDays 
+      maxDays,
+      currentYear,
     };
   }, [history, fullHistory, ignoredGaps]);
 
@@ -315,7 +342,7 @@ const HistoryList: React.FC<Props> = ({
     if (r.roles.gate) text += `> Portão: ${r.roles.gate}\n`;
     if (r.roles.praise) text += `> Louvor: ${r.roles.praise}\n`;
     if (r.roles.word) text += `> Palavra: ${r.roles.word}\n`;
-    if (r.roles.propheticMeeting && displayDesc !== 'EBD' && displayDesc !== 'QUARTA-FEIRA') {
+    if (r.roles.propheticMeeting && allowsPropheticMeeting(r.date, r.description)) {
       text += `> Culto Profético: ${r.roles.propheticMeeting}\n`;
     }
     if (r.roles.word === 'TRANSMISSÃO') {
@@ -332,7 +359,7 @@ const HistoryList: React.FC<Props> = ({
 
     if (r.attendance) {
       const att = r.attendance;
-      if (r.description === 'EBD') {
+      if (isEbdService(r.date, r.description)) {
         const totalMembers = (att.ebdMembersAdult || 0) + (att.ebdMembersCias || 0);
         const totalVisitors = (att.ebdVisitorsAdult || 0) + (att.ebdVisitorsCias || 0);
         const grandTotal = totalMembers + totalVisitors;
@@ -656,8 +683,7 @@ const HistoryList: React.FC<Props> = ({
                           )}
 
                           {(() => {
-                            const normalizedDesc = normalizeServiceDescription(record.date, record.description);
-                            const allowProphetic = normalizedDesc !== 'EBD' && normalizedDesc !== 'QUARTA-FEIRA';
+                            const allowProphetic = allowsPropheticMeeting(record.date, record.description);
                             const visibleProphetic = allowProphetic ? record.roles.propheticMeeting : '';
                             return (
                               <div className={`grid grid-cols-2 ${visibleProphetic ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-4`}>
@@ -692,7 +718,7 @@ const HistoryList: React.FC<Props> = ({
 
                           {att && (
                              <div className="bg-slate-50/50 rounded-2xl p-4 border border-slate-100/50">
-                               {record.description === 'EBD' ? (
+                               {isEbdService(record.date, record.description) ? (
                                  <div className="flex flex-wrap gap-x-6 gap-y-2">
                                    <div className="flex flex-col">
                                      <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Membros</span>
@@ -750,10 +776,10 @@ const HistoryList: React.FC<Props> = ({
                 <div className="text-left">
                   <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest flex items-center gap-2.5">
                     <span className="material-icons text-amber-500">calendar_today</span>
-                    Dias sem Culto Registrado (Histórico: {alertsAndGaps.maxDays} dias)
+                    Dias sem Culto Registrado (Ano vigente {alertsAndGaps.currentYear}: {alertsAndGaps.maxDays} dias)
                   </h3>
                   <p className="text-[10px] text-slate-400 font-bold mt-1 uppercase tracking-wider">
-                    Datas esperadas no calendário padrão de cultos que estão totalmente vazias
+                    Datas esperadas no calendário padrão de {alertsAndGaps.currentYear} que estão totalmente vazias
                   </p>
                 </div>
                 {alertsAndGaps.ignoredCount > 0 && (

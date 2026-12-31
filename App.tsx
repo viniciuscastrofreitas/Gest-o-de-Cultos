@@ -55,6 +55,7 @@ const computePersistentSignature = (data: {
   learningList?: PraiseLearningItem[];
   praiseCollection?: string[];
   praiseCollection2027?: string[];
+  ignoredGaps?: string[];
   deletedIds?: string[];
 }) =>
   JSON.stringify({
@@ -66,6 +67,7 @@ const computePersistentSignature = (data: {
     learningList: data.learningList || [],
     praiseCollection: data.praiseCollection || [],
     praiseCollection2027: data.praiseCollection2027 || [],
+    ignoredGaps: data.ignoredGaps || [],
     deletedIds: data.deletedIds || [],
   });
 
@@ -115,6 +117,16 @@ const App: React.FC = () => {
   const [customWorkers, setCustomWorkers] = useState<string[]>(() => cachedInitial?.customWorkers || DEFAULT_WORKERS_LIST);
   const [workerRoles, setWorkerRoles] = useState<WorkerRolesMap>(() => cachedInitial?.workerRoles || {});
   const [learningList, setLearningList] = useState<PraiseLearningItem[]>(() => cachedInitial?.learningList || []);
+  const [ignoredGaps, setIgnoredGaps] = useState<string[]>(() => {
+    if (Array.isArray(cachedInitial?.ignoredGaps)) return cachedInitial.ignoredGaps;
+    try {
+      const legacy = localStorage.getItem('ignored_gaps_v1');
+      const parsed = legacy ? JSON.parse(legacy) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [deletedIds, setDeletedIds] = useState<string[]>(() => cachedInitial?.deletedIds || []);
   const [pendingCloudSync, setPendingCloudSync] = useState<boolean>(() => Boolean(cachedInitial?.pendingCloudSync));
 
@@ -187,6 +199,7 @@ const App: React.FC = () => {
       cachedInitial?.praiseCollection2027 && cachedInitial.praiseCollection2027.length > 0
         ? sanitizeCollection2027(cachedInitial.praiseCollection2027)
         : buildInitial2027List(),
+    ignoredGaps: ignoredGaps,
     deletedIds: cachedInitial?.deletedIds || [],
     metaUpdatedAt: cachedInitial?.metaUpdatedAt || {},
     localUpdatedAt: cachedInitial?.localUpdatedAt || Date.now(),
@@ -251,6 +264,12 @@ const App: React.FC = () => {
           if (mergeResult.merged.praiseCollection2027) {
             setPraiseCollection2027(mergeResult.merged.praiseCollection2027);
           }
+          setIgnoredGaps(mergeResult.merged.ignoredGaps || []);
+          try {
+            localStorage.setItem('ignored_gaps_v1', JSON.stringify(mergeResult.merged.ignoredGaps || []));
+          } catch {
+            // ignore storage errors
+          }
           setDeletedIds(mergeResult.merged.deletedIds || []);
 
           await saveData(mergeResult.merged);
@@ -284,6 +303,7 @@ const App: React.FC = () => {
           learningList: mergeResult.merged.learningList,
           praiseCollection: mergeResult.merged.praiseCollection,
           praiseCollection2027: mergeResult.merged.praiseCollection2027 || buildInitial2027List(),
+          ignoredGaps: mergeResult.merged.ignoredGaps || [],
           deletedIds: mergeResult.merged.deletedIds || [],
           metaUpdatedAt: mergeResult.merged.metaUpdatedAt || {},
         };
@@ -423,6 +443,12 @@ const App: React.FC = () => {
         JSON.stringify(prevSnapshot.praiseCollection2027 || []) !== JSON.stringify(nextPartial.praiseCollection2027 || [])
       ) {
         bumpMeta('praiseCollection2027');
+      }
+      if (
+        nextPartial.ignoredGaps !== undefined &&
+        JSON.stringify(prevSnapshot.ignoredGaps || []) !== JSON.stringify(nextPartial.ignoredGaps || [])
+      ) {
+        bumpMeta('ignoredGaps');
       }
 
       const nextSnapshot: AppData = {
@@ -614,6 +640,9 @@ const App: React.FC = () => {
               data.praiseCollection2027 && data.praiseCollection2027.length > 0
                 ? sanitizeCollection2027(data.praiseCollection2027)
                 : latestDataRef.current.praiseCollection2027 || buildInitial2027List();
+            const loadedIgnoredGaps = Array.isArray(data.ignoredGaps)
+              ? data.ignoredGaps
+              : latestDataRef.current.ignoredGaps || [];
             const loadedDeletedIds = data.deletedIds ?? latestDataRef.current.deletedIds ?? [];
             const loadedPending = Boolean(data.pendingCloudSync);
             const loadedLastSynced = data.lastSyncedCloudAt ?? lastCloudUpdateRef.current;
@@ -638,6 +667,7 @@ const App: React.FC = () => {
               learningList: loadedLearning,
               praiseCollection: loadedCollection,
               praiseCollection2027: loadedCollection2027,
+              ignoredGaps: loadedIgnoredGaps,
               deletedIds: loadedDeletedIds,
               metaUpdatedAt: data.metaUpdatedAt ?? latestDataRef.current.metaUpdatedAt ?? {},
               localUpdatedAt: data.localUpdatedAt || currentTs || Date.now(),
@@ -655,6 +685,7 @@ const App: React.FC = () => {
             if (loadedLearning) setLearningList(loadedLearning);
             if (loadedCollection) setPraiseCollection(loadedCollection);
             if (loadedCollection2027) setPraiseCollection2027(loadedCollection2027);
+            setIgnoredGaps(loadedIgnoredGaps);
             setDeletedIds(loadedDeletedIds);
             setPendingCloudSync(loadedPending);
             if (normalizedDraft) setDraft(normalizedDraft);
@@ -774,6 +805,9 @@ const App: React.FC = () => {
       if (JSON.stringify(prevSnapshot.praiseCollection2027 || []) !== JSON.stringify(praiseCollection2027)) {
         bump('praiseCollection2027');
       }
+      if (JSON.stringify(prevSnapshot.ignoredGaps || []) !== JSON.stringify(ignoredGaps)) {
+        bump('ignoredGaps');
+      }
     }
 
     const currentSnapshot: AppData = {
@@ -786,6 +820,7 @@ const App: React.FC = () => {
       learningList,
       praiseCollection,
       praiseCollection2027,
+      ignoredGaps,
       deletedIds,
       metaUpdatedAt: nextMetaUpdatedAt,
     };
@@ -824,7 +859,7 @@ const App: React.FC = () => {
     } else {
       setSyncStatus('local');
     }
-  }, [history, churchName, customSongs, customWorkers, workerRoles, learningList, praiseCollection, praiseCollection2027, deletedIds, isLoading, syncWithCloud]);
+  }, [history, churchName, customSongs, customWorkers, workerRoles, learningList, praiseCollection, praiseCollection2027, ignoredGaps, deletedIds, isLoading, syncWithCloud]);
 
   const fullSongList = useMemo(() => {
     if (praiseCollection && praiseCollection.length > 0) {
@@ -1083,7 +1118,10 @@ const App: React.FC = () => {
     restoredLearningList: PraiseLearningItem[],
     restoredPraiseCollection: string[],
     restoredPraiseCollection2027?: string[],
-    restoredWorkerRoles?: WorkerRolesMap
+    restoredWorkerRoles?: WorkerRolesMap,
+    restoredChurchName?: string,
+    restoredCustomWorkers?: string[],
+    restoredIgnoredGaps?: string[]
   ) => {
     const nowIso = new Date().toISOString();
     const normalized = normalizeHistoryRecords(restoredHistory).map((r) => ({
@@ -1106,31 +1144,56 @@ const App: React.FC = () => {
     const nextWorkerRoles = restoredWorkerRoles && typeof restoredWorkerRoles === 'object'
       ? restoredWorkerRoles
       : latestDataRef.current.workerRoles || {};
+    const nextChurchName =
+      typeof restoredChurchName === 'string' && restoredChurchName.trim()
+        ? restoredChurchName.trim()
+        : latestDataRef.current.churchName || 'Clique aqui';
+    const nextCustomWorkers =
+      Array.isArray(restoredCustomWorkers) && restoredCustomWorkers.length > 0
+        ? restoredCustomWorkers
+        : latestDataRef.current.customWorkers || DEFAULT_WORKERS_LIST;
+    const nextIgnoredGaps = Array.isArray(restoredIgnoredGaps)
+      ? Array.from(new Set(restoredIgnoredGaps))
+      : latestDataRef.current.ignoredGaps || [];
 
     setHistory(normalized);
+    setChurchName(nextChurchName);
     setCustomSongs(restoredCustomSongs);
+    setCustomWorkers(nextCustomWorkers);
     setLearningList(restoredLearningList || []);
     setPraiseCollection(upgradedCollection);
     setPraiseCollection2027(upgradedCollection2027);
     setWorkerRoles(nextWorkerRoles);
+    setIgnoredGaps(nextIgnoredGaps);
     setDeletedIds(nextDeletedIds);
+    try {
+      localStorage.setItem('ignored_gaps_v1', JSON.stringify(nextIgnoredGaps));
+    } catch {
+      // ignore storage errors
+    }
 
     const nowMs = Date.now();
     commitPersistentMutation(
       {
         history: normalized,
+        churchName: nextChurchName,
         customSongs: restoredCustomSongs,
+        customWorkers: nextCustomWorkers,
         learningList: restoredLearningList || [],
         praiseCollection: upgradedCollection,
         praiseCollection2027: upgradedCollection2027,
         workerRoles: nextWorkerRoles,
+        ignoredGaps: nextIgnoredGaps,
         deletedIds: nextDeletedIds,
         metaUpdatedAt: {
           ...(latestDataRef.current.metaUpdatedAt || {}),
+          churchName: restoredChurchName ? nowMs : (latestDataRef.current.metaUpdatedAt?.churchName || 0),
           customSongs: nowMs,
+          customWorkers: Array.isArray(restoredCustomWorkers) ? nowMs : (latestDataRef.current.metaUpdatedAt?.customWorkers || 0),
           workerRoles: restoredWorkerRoles ? nowMs : (latestDataRef.current.metaUpdatedAt?.workerRoles || 0),
           praiseCollection: nowMs,
           praiseCollection2027: nowMs,
+          ignoredGaps: Array.isArray(restoredIgnoredGaps) ? nowMs : (latestDataRef.current.metaUpdatedAt?.ignoredGaps || 0),
         },
       },
       true
@@ -1610,6 +1673,17 @@ const App: React.FC = () => {
               onEdit={r => { setEditingId(r.id); setDraft({ ...r, collectionEdition: r.collectionEdition || '2018' }); setActiveTab('new'); }}
               onClearAll={() => {}}
               onRegisterGap={handleRegisterGap}
+              ignoredGaps={ignoredGaps}
+              onChangeIgnoredGaps={(next) => {
+                const unique = Array.from(new Set(next));
+                setIgnoredGaps(unique);
+                try {
+                  localStorage.setItem('ignored_gaps_v1', JSON.stringify(unique));
+                } catch {
+                  // ignore storage errors
+                }
+                commitPersistentMutation({ ignoredGaps: unique }, true);
+              }}
             />
           )}
           {activeTab === 'attendance' && (
@@ -1632,6 +1706,7 @@ const App: React.FC = () => {
               learningList={learningList}
               churchName={churchName}
               yearScope={yearScope}
+              ignoredGaps={ignoredGaps}
             />
           )}
           {activeTab === 'learning' && <PraiseLearningList fullSongList={fullSongList} praiseCollection2027={praiseCollection2027} learningList={learningList} setLearningList={setLearningList} />}
@@ -1678,7 +1753,9 @@ const App: React.FC = () => {
               learningList={learningList}
               praiseCollection={praiseCollection}
               praiseCollection2027={praiseCollection2027}
+              customWorkers={customWorkers}
               workerRoles={workerRoles}
+              ignoredGaps={ignoredGaps}
               pendingCloudSync={pendingCloudSync}
               syncStatus={syncStatus}
               onRestore={handleRestoreBackup}

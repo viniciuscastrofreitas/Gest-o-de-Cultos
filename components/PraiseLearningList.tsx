@@ -9,6 +9,7 @@ import {
   getSongSearchScore,
   matchesSongSearch,
 } from '../utils/praiseCatalog';
+import { AppDialogModal } from './AppDialogModal';
 
 interface Props {
   fullSongList: string[];
@@ -32,6 +33,7 @@ const PraiseLearningList: React.FC<Props> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [addInput, setAddInput] = useState('');
   const [filter, setFilter] = useState<LearningStatus | 'all'>('all');
+  const [songToRemove, setSongToRemove] = useState<string | null>(null);
 
   const stats = useMemo(() => {
     const total = learningList.length;
@@ -92,11 +94,14 @@ const PraiseLearningList: React.FC<Props> = ({
   };
 
   const removeItem = (song: string) => {
-    const display = formatDualPipeDisplay(song);
-    if (window.confirm(`Remover "${display}" do monitoramento?`)) {
-      const key = getCanonicalSongKey(song);
-      setLearningList((prev) => prev.filter((i) => getCanonicalSongKey(i.song) !== key));
-    }
+    setSongToRemove(song);
+  };
+
+  const confirmRemoveItem = () => {
+    if (!songToRemove) return;
+    const key = getCanonicalSongKey(songToRemove);
+    setLearningList((prev) => prev.filter((i) => getCanonicalSongKey(i.song) !== key));
+    setSongToRemove(null);
   };
 
   // Unifica sugestões de 2018, 2027, CIAS e Avulsos sem duplicar a mesma identidade musical
@@ -412,6 +417,21 @@ const PraiseLearningList: React.FC<Props> = ({
           )}
         </div>
       </div>
+
+      <AppDialogModal
+        open={Boolean(songToRemove)}
+        mode="confirm"
+        title="Remover do Monitoramento?"
+        message={
+          songToRemove
+            ? `Deseja remover "${formatDualPipeDisplay(songToRemove)}" da lista de aprendizado?`
+            : ''
+        }
+        confirmLabel="Remover"
+        tone="danger"
+        onConfirm={confirmRemoveItem}
+        onCancel={() => setSongToRemove(null)}
+      />
     </div>
   );
 };

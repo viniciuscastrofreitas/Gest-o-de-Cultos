@@ -16,6 +16,7 @@ import {
   matchesSongSearch,
   normalizePraiseText,
 } from '../utils/praiseCatalog';
+import { AppDialogModal } from './AppDialogModal';
 
 interface Props {
   praiseCollection: string[];
@@ -48,6 +49,16 @@ const CollectionsManager: React.FC<Props> = ({
 
   // Notificação toast temporária
   const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [dialog, setDialog] = useState<{
+    open: boolean;
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    cancelLabel?: string;
+    tone?: 'default' | 'danger' | 'success' | 'warning';
+    onConfirm: () => void;
+    onCancel?: () => void;
+  } | null>(null);
 
   const [is2018Expanded, setIs2018Expanded] = useState(true);
   const [is2027Expanded, setIs2027Expanded] = useState(true);
@@ -156,12 +167,23 @@ const CollectionsManager: React.FC<Props> = ({
       item === oldName || normalizePraiseText(item) === oldNorm ? newName : item
     );
     setPraiseCollection(updatedList.sort(compareSongsByNumber));
-
-    if (window.confirm(`Deseja atualizar o nome "${oldName}" para "${newName}" em todo o histórico?`)) {
-      onRenameSongInHistory(oldName, newName);
-    }
-    showToast(`Louvor avulso atualizado para "${newName}"!`);
     setEditingSongKey(null);
+
+    setDialog({
+      open: true,
+      title: 'Atualizar no Histórico?',
+      message: `Deseja atualizar o nome "${oldName}" para "${newName}" em todo o histórico de cultos?`,
+      confirmLabel: 'Atualizar Tudo',
+      cancelLabel: 'Só na Coletânea',
+      tone: 'default',
+      onConfirm: () => {
+        onRenameSongInHistory(oldName, newName);
+        showToast(`Louvor avulso atualizado para "${newName}" no catálogo e no histórico!`);
+      },
+      onCancel: () => {
+        showToast(`Louvor avulso atualizado para "${newName}" na coletânea!`);
+      },
+    });
   };
 
   const handleAddAvulsoSong = () => {
@@ -199,14 +221,21 @@ const CollectionsManager: React.FC<Props> = ({
   };
 
   const handleDeleteAvulso = (songName: string) => {
-    if (window.confirm(`Remover o louvor avulso "${songName}" do catálogo?`)) {
-      if (onDeleteSongFromCollection) {
-        onDeleteSongFromCollection(songName);
-      } else {
-        setPraiseCollection(praiseCollection.filter((s) => s !== songName));
-      }
-      showToast(`"${songName}" removido dos avulsos.`);
-    }
+    setDialog({
+      open: true,
+      title: 'Remover Louvor Avulso?',
+      message: `Deseja remover "${songName}" do catálogo de louvores avulsos?`,
+      confirmLabel: 'Remover',
+      tone: 'danger',
+      onConfirm: () => {
+        if (onDeleteSongFromCollection) {
+          onDeleteSongFromCollection(songName);
+        } else {
+          setPraiseCollection(praiseCollection.filter((s) => s !== songName));
+        }
+        showToast(`"${songName}" removido dos avulsos.`);
+      },
+    });
   };
 
   const show2018 = scope === 'all' || scope === '2018';
@@ -841,6 +870,26 @@ const CollectionsManager: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      <AppDialogModal
+        open={Boolean(dialog?.open)}
+        mode="confirm"
+        title={dialog?.title || ''}
+        message={dialog?.message || ''}
+        confirmLabel={dialog?.confirmLabel}
+        cancelLabel={dialog?.cancelLabel}
+        tone={dialog?.tone}
+        onConfirm={() => {
+          const action = dialog?.onConfirm;
+          setDialog(null);
+          action?.();
+        }}
+        onCancel={() => {
+          const action = dialog?.onCancel;
+          setDialog(null);
+          action?.();
+        }}
+      />
     </div>
   );
 };

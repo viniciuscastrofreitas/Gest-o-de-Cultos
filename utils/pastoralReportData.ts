@@ -6,6 +6,8 @@ import {
 } from './praiseAnalytics';
 import {
   DAY_NAMES_SHORT,
+  allowsPropheticMeeting,
+  isEbdService,
   normalizeServiceDescription,
   parseLocalDate,
   toLocalDateString,
@@ -63,6 +65,7 @@ export interface PastoralReportOptions {
   includeIntegrity: boolean;
   includeServiceList: boolean;
   workerRoles?: WorkerRolesMap;
+  ignoredGaps?: string[];
 }
 
 export interface MonthlyAttendancePoint {
@@ -1356,7 +1359,7 @@ export const buildPastoralReportData = (
     }
     if (r.roles?.praise) recordLastDate(r.roles.praise.trim(), r.date);
     if (r.roles?.word) recordLastDate(r.roles.word.trim(), r.date);
-    if (r.roles?.propheticMeeting && r.description !== 'EBD' && r.description !== 'QUARTA-FEIRA') {
+    if (r.roles?.propheticMeeting && allowsPropheticMeeting(r.date, r.description)) {
       recordLastDate(r.roles.propheticMeeting.trim(), r.date);
     }
   }
@@ -1980,11 +1983,14 @@ export const buildPastoralReportData = (
       }
     }
 
+    const isThursday = typeKey === 'quinta';
+    const hasDirigente = hasPraiseW || hasWord;
     if (
       !att.hasData ||
       !hasGate ||
-      (praiseEligible && !hasPraiseW) ||
-      (wordEligible && !hasWord) ||
+      (isThursday
+        ? !hasDirigente
+        : (praiseEligible && !hasPraiseW) || (wordEligible && !hasWord)) ||
       !hasSongs
     ) {
       incompleteCount++;
@@ -2001,7 +2007,7 @@ export const buildPastoralReportData = (
     .slice(0, 10);
 
   // Lacunas de calendário
-  const ignoredGaps = readIgnoredGaps();
+  const ignoredGaps = options.ignoredGaps ? new Set(options.ignoredGaps) : readIgnoredGaps();
   const gaps: CalendarGapSummary[] = [];
   if (periodRecords.length > 0 || (options.startDate && options.endDate)) {
     const startScan = parseLocalDate(options.startDate || periodRecords[0]?.date || '');
@@ -2049,11 +2055,8 @@ export const buildPastoralReportData = (
         const dayRecords = recordsByDate.get(dateStr) || [];
 
         if (dow === 0) {
-          const hasEBD = dayRecords.some((r) => r.description.toUpperCase().includes('EBD'));
-          const hasDOM = dayRecords.some((r) => {
-            const desc = normalizeServiceDescription(r.date, r.description).toUpperCase();
-            return desc === 'DOM' || desc === 'DOMINGO';
-          });
+          const hasEBD = dayRecords.some((r) => isEbdService(r.date, r.description));
+          const hasDOM = dayRecords.some((r) => !isEbdService(r.date, r.description));
           if (!hasEBD && !ignoredGaps.has(`${dateStr}_missing_ebd`)) {
             gaps.push({ date: dateStr, formattedDate, dayName: 'Domingo (EBD)', type: 'missing_ebd' });
           }

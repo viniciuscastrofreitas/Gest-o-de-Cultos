@@ -86,3 +86,28 @@ export const normalizeServiceDescription = (dateStr: string, currentDescription?
 
   return currentDescription || DAY_NAMES_FULL[dayIndex];
 };
+
+/**
+ * Verifica de forma normalizada se o registro representa a Escola Bíblica Dominical (EBD).
+ */
+export const isEbdService = (dateStr: string, description?: string): boolean => {
+  const normalized = normalizeServiceDescription(dateStr, description).trim().toUpperCase();
+  return normalized === 'EBD' || normalized.includes('EBD');
+};
+
+/**
+ * Verifica de forma normalizada se o registro cai em uma Quarta-feira (Culto das Senhoras).
+ */
+export const isWednesdayService = (dateStr: string, description?: string): boolean => {
+  const d = parseLocalDate(dateStr);
+  if (d && d.getDay() === 3) return true;
+  const normalized = (description || '').trim().toUpperCase();
+  return normalized.includes('QUARTA') || normalized.includes('SENHORAS');
+};
+
+/**
+ * Indica se o culto comporta o campo Reunião de Culto Profético (exceto EBD e Quarta-feira).
+ */
+export const allowsPropheticMeeting = (dateStr: string, description?: string): boolean => {
+  return !isEbdService(dateStr, description) && !isWednesdayService(dateStr, description);
+};

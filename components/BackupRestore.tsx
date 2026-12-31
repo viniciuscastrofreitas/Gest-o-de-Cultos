@@ -4,15 +4,20 @@ import { ServiceRecord, PraiseLearningItem, WorkerRolesMap } from '../types';
 import { supabase, testSupabaseConnection, clearStoredSupabaseSession, isInvalidRefreshTokenError } from '../supabase';
 import { generateUserManualPdf } from '../utils/userManualPdfGenerator';
 import { APP_VERSION, DEVELOPER_INFO } from '../utils/appInfo';
+import { MANUAL_CHAPTERS, ManualChapterId } from '../utils/userManualContent';
+import { AppDialogModal } from './AppDialogModal';
+import { UserManualViewer } from './UserManualViewer';
 
 interface Props {
   history: ServiceRecord[];
   churchName?: string;
   customSongs: string[];
+  customWorkers?: string[];
   learningList: PraiseLearningItem[];
   praiseCollection: string[];
   praiseCollection2027?: string[];
   workerRoles?: WorkerRolesMap;
+  ignoredGaps?: string[];
   pendingCloudSync?: boolean;
   syncStatus?: 'synced' | 'syncing' | 'local' | 'error';
   onRestore: (
@@ -21,7 +26,10 @@ interface Props {
     learningList: PraiseLearningItem[],
     praiseCollection: string[],
     praiseCollection2027?: string[],
-    workerRoles?: WorkerRolesMap
+    workerRoles?: WorkerRolesMap,
+    churchName?: string,
+    customWorkers?: string[],
+    ignoredGaps?: string[]
   ) => void;
   onForceSync: () => Promise<boolean> | void;
   onGuaranteeLocalSave: () => Promise<boolean> | boolean;
@@ -32,10 +40,12 @@ const BackupRestore: React.FC<Props> = ({
   history,
   churchName,
   customSongs,
+  customWorkers,
   learningList,
   praiseCollection,
   praiseCollection2027,
   workerRoles,
+  ignoredGaps,
   pendingCloudSync = false,
   syncStatus = 'local',
   onRestore,
@@ -49,12 +59,22 @@ const BackupRestore: React.FC<Props> = ({
   const [isForcingSync, setIsForcingSync] = useState(false);
   const [isGeneratingManual, setIsGeneratingManual] = useState(false);
   const [manualFeedback, setManualFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [showManualPreview, setShowManualPreview] = useState(false);
+  const [manualViewerOpen, setManualViewerOpen] = useState(false);
+  const [manualInitialChapter, setManualInitialChapter] = useState<ManualChapterId | null>(null);
   const [connStatus, setConnStatus] = useState<{ loading: boolean, status: 'ok' | 'error' | 'idle', message: string }>({
     loading: false,
     status: 'idle',
     message: ''
   });
+  const [dialog, setDialog] = useState<{
+    open: boolean;
+    mode: 'alert' | 'confirm';
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    tone?: 'default' | 'danger' | 'success' | 'warning';
+    onConfirm: () => void;
+  } | null>(null);
 
   const checkConnection = async () => {
     setConnStatus(prev => ({ ...prev, loading: true }));
@@ -109,35 +129,89 @@ const BackupRestore: React.FC<Props> = ({
   }, []);
 
   const handleBackup = () => {
-    const dataStr = JSON.stringify({ history, customSongs, learningList, praiseCollection, praiseCollection2027, workerRoles }, null, 2);
+    const payload = {
+      history,
+      churchName,
+      customSongs,
+      customWorkers,
+      learningList,
+      praiseCollection,
+      praiseCollection2027,
+      workerRoles,
+      ignoredGaps,
+    };
+    const dataStr = JSON.stringify(payload, null, 2);
     const blob = new Blob([dataStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = `backup_igreja_${new Date().toISOString().split('T')[0]}.json`;
     link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
         const json = JSON.parse(event.target?.result as string);
         if (json && Array.isArray(json.history)) {
-          if (window.confirm("Restaurar backup? Isso substituirá seus dados atuais.")) {
-            onRestore(
-              json.history,
-              json.customSongs || [],
-              json.learningList || [],
-              json.praiseCollection || [],
-              json.praiseCollection2027,
-              json.workerRoles
-            );
-          }
+          setDialog({
+            open: true,
+            mode: 'confirm',
+            title: 'Restaurar Backup?',
+            message:
+              'Isso substituirá seus cultos, configurações, obreiros, coletâneas e lacunas ignoradas atuais pelos dados do arquivo selecionado.',
+            confirmLabel: 'Restaurar',
+            tone: 'warning',
+            onConfirm: () => {
+              onRestore(
+                json.history,
+                json.customSongs || [],
+                json.learningList || [],
+                json.praiseCollection || [],
+                json.praiseCollection2027,
+                json.workerRoles,
+                json.churchName,
+                json.customWorkers,
+                json.ignoredGaps
+              );
+              setDialog({
+                open: true,
+                mode: 'alert',
+                title: 'Backup Restaurado',
+                message: `Backup restaurado com sucesso com ${json.history.length} registro(s) de culto.`,
+                confirmLabel: 'OK',
+                tone: 'success',
+                onConfirm: () => setDialog(null),
+              });
+            },
+          });
+        } else {
+          setDialog({
+            open: true,
+            mode: 'alert',
+            title: 'Arquivo Inválido',
+            message: 'O arquivo selecionado não contém um backup válido do Gestão de Culto.',
+            confirmLabel: 'Entendido',
+            tone: 'danger',
+            onConfirm: () => setDialog(null),
+          });
         }
-      } catch (err) { alert("Arquivo inválido."); }
+      } catch {
+        setDialog({
+          open: true,
+          mode: 'alert',
+          title: 'Arquivo Inválido',
+          message: 'Não foi possível ler o arquivo JSON selecionado. Verifique se o arquivo não está corrompido.',
+          confirmLabel: 'Entendido',
+          tone: 'danger',
+          onConfirm: () => setDialog(null),
+        });
+      }
     };
     reader.readAsText(file);
   };
@@ -147,7 +221,6 @@ const BackupRestore: React.FC<Props> = ({
     setManualFeedback(null);
     try {
       const { doc, fileName } = await generateUserManualPdf({
-        churchName,
         totalServices: history.length,
         totalSongs2018: praiseCollection.length,
         totalSongs2027: praiseCollection2027?.length,
@@ -278,12 +351,36 @@ const BackupRestore: React.FC<Props> = ({
                 try {
                   const ok = await onGuaranteeLocalSave();
                   if (ok) {
-                    alert("✓ Confirmação de Segurança:\n\nTodos os seus " + history.length + " cultos e " + praiseCollection.length + " louvores estão gravados com segurança na memória interna do seu telefone.\n\nVocê NÃO precisa deixar o aplicativo aberto antes de sair de casa. Pode abrir direto na igreja sem sinal de internet!");
+                    setDialog({
+                      open: true,
+                      mode: 'alert',
+                      title: 'Confirmação de Segurança',
+                      message: `Todos os seus ${history.length} cultos e ${praiseCollection.length} louvores estão gravados com segurança na memória interna do seu aparelho.\n\nVocê NÃO precisa deixar o aplicativo aberto antes de sair de casa. Pode abrir direto na igreja sem sinal de internet!`,
+                      confirmLabel: 'OK',
+                      tone: 'success',
+                      onConfirm: () => setDialog(null),
+                    });
                   } else {
-                    alert("Aviso: verifique o espaço de armazenamento do seu navegador.");
+                    setDialog({
+                      open: true,
+                      mode: 'alert',
+                      title: 'Atenção ao Armazenamento',
+                      message: 'Verifique o espaço de armazenamento disponível do seu navegador e tente novamente.',
+                      confirmLabel: 'Entendido',
+                      tone: 'warning',
+                      onConfirm: () => setDialog(null),
+                    });
                   }
-                } catch (e) {
-                  alert("Aviso: verifique o espaço de armazenamento do seu navegador.");
+                } catch {
+                  setDialog({
+                    open: true,
+                    mode: 'alert',
+                    title: 'Atenção ao Armazenamento',
+                    message: 'Verifique o espaço de armazenamento disponível do seu navegador e tente novamente.',
+                    confirmLabel: 'Entendido',
+                    tone: 'warning',
+                    onConfirm: () => setDialog(null),
+                  });
                 }
               }} 
               className="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white px-6 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-xl shadow-emerald-600/20"
@@ -342,7 +439,7 @@ const BackupRestore: React.FC<Props> = ({
             <span className="material-icons text-3xl">download</span>
           </div>
           <h4 className="text-lg font-black text-slate-900 mb-2 uppercase tracking-tighter">Exportar Local</h4>
-          <p className="text-slate-400 text-[10px] font-bold uppercase mb-10 tracking-widest">Salva um arquivo JSON no aparelho.</p>
+          <p className="text-slate-400 text-[10px] font-bold uppercase mb-10 tracking-widest">Salva backup completo em JSON (cultos, obreiros, igreja e lacunas).</p>
           <button onClick={handleBackup} className="w-full py-5 bg-indigo-600 text-white font-black rounded-3xl shadow-xl active:scale-95 transition-all text-[11px] tracking-widest uppercase">Baixar Arquivo</button>
         </div>
 
@@ -357,23 +454,23 @@ const BackupRestore: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* SEÇÃO: MANUAL DO USUÁRIO (PDF DIDÁTICO E DIAGRAMADO) */}
-      <div className="card-main p-8 md:p-10 border-2 border-indigo-500/20 bg-gradient-to-br from-white via-white to-indigo-50/40 shadow-2xl">
+      {/* SEÇÃO: MANUAL DO USUÁRIO (LEITURA NO APP + PDF COMPLETO) */}
+      <div className="card-main p-8 md:p-10 border-2 border-[#2c525b]/20 bg-gradient-to-br from-white via-[#f8f7f3]/40 to-[#e8f0f2]/50 shadow-2xl">
         <div className="flex flex-col space-y-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="flex items-start gap-5">
-              <div className="w-16 h-16 bg-indigo-600 text-white rounded-3xl flex items-center justify-center shadow-lg shadow-indigo-600/30 shrink-0">
+              <div className="w-16 h-16 bg-[#213d44] text-white rounded-3xl flex items-center justify-center shadow-lg shadow-[#213d44]/25 shrink-0 border-b-4 border-b-[#b41926]">
                 <span className="material-icons text-3xl">menu_book</span>
               </div>
               <div>
-                <span className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.3em] block mb-1">
-                  Guia Didático e Diagramado
+                <span className="text-[10px] font-black text-[#2c525b] uppercase tracking-[0.3em] block mb-1">
+                  Guia Interativo do Aplicativo
                 </span>
-                <h3 className="text-xl font-black text-slate-900 uppercase tracking-tighter">
-                  Manual do Usuário (PDF)
+                <h3 className="text-xl font-black text-[#213d44] uppercase tracking-tighter">
+                  Manual do Usuário
                 </h3>
-                <p className="text-slate-500 text-xs font-semibold mt-1 leading-relaxed">
-                  Guia completo e contínuo (v{APP_VERSION}) com sumário de páginas reais, instalação, conta na nuvem e login Google, todas as 13 abas, regras da igreja e perguntas frequentes — tudo integrado no texto, sem blocos de atualização soltos ao final.
+                <p className="text-slate-600 text-xs font-semibold mt-1 leading-relaxed">
+                  Toque em qualquer módulo abaixo para consultar diretamente no aplicativo (v{APP_VERSION}) ou baixe o manual completo em PDF para ler offline, imprimir ou compartilhar — focado exclusivamente no funcionamento do app.
                 </p>
               </div>
             </div>
@@ -381,24 +478,25 @@ const BackupRestore: React.FC<Props> = ({
             <div className="flex flex-col sm:flex-row gap-3 shrink-0">
               <button
                 type="button"
-                disabled={isGeneratingManual}
-                onClick={handleDownloadManual}
-                className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 active:scale-95 text-white px-6 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-xl shadow-indigo-600/25"
+                onClick={() => {
+                  setManualInitialChapter(null);
+                  setManualViewerOpen(true);
+                }}
+                className="bg-[#213d44] hover:bg-[#2c525b] active:scale-95 text-white px-6 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-xl shadow-[#213d44]/20"
               >
-                <span className={`material-icons text-base ${isGeneratingManual ? 'animate-spin' : ''}`}>
-                  {isGeneratingManual ? 'sync' : 'picture_as_pdf'}
-                </span>
-                {isGeneratingManual ? 'Gerando PDF...' : 'Baixar Manual PDF'}
+                <span className="material-icons text-base">auto_stories</span>
+                Ler Manual no App
               </button>
               <button
                 type="button"
-                onClick={() => setShowManualPreview((prev) => !prev)}
-                className="bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 px-5 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all flex items-center justify-center gap-2 border border-slate-200"
+                disabled={isGeneratingManual}
+                onClick={handleDownloadManual}
+                className="bg-white hover:bg-[#eff5f6] disabled:opacity-60 active:scale-95 text-[#213d44] px-5 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all flex items-center justify-center gap-2 border-2 border-[#213d44]/20 shadow-sm"
               >
-                <span className="material-icons text-base">
-                  {showManualPreview ? 'expand_less' : 'visibility'}
+                <span className={`material-icons text-base text-[#b41926] ${isGeneratingManual ? 'animate-spin' : ''}`}>
+                  {isGeneratingManual ? 'sync' : 'picture_as_pdf'}
                 </span>
-                {showManualPreview ? 'Ocultar Resumo' : 'Ver Sumário'}
+                {isGeneratingManual ? 'Gerando PDF...' : 'Baixar Manual PDF'}
               </button>
             </div>
           </div>
@@ -418,53 +516,61 @@ const BackupRestore: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-4 border-t border-slate-100">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-4 border-t border-slate-200/70">
             <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
-              <span className="text-[9px] font-black text-indigo-500 uppercase tracking-widest block">Capítulos</span>
-              <span className="text-slate-900 font-black text-sm mt-0.5 block">7 Seções</span>
+              <span className="text-[9px] font-black text-[#2c525b] uppercase tracking-widest block">Capítulos</span>
+              <span className="text-[#213d44] font-black text-sm mt-0.5 block">7 Módulos Clicáveis</span>
             </div>
             <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
               <span className="text-[9px] font-black text-emerald-600 uppercase tracking-widest block">Cobertura</span>
-              <span className="text-slate-900 font-black text-sm mt-0.5 block">Todas as 13 Abas</span>
+              <span className="text-[#213d44] font-black text-sm mt-0.5 block">Todas as 13 Abas</span>
             </div>
             <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
-              <span className="text-[9px] font-black text-amber-600 uppercase tracking-widest block">Visual</span>
-              <span className="text-slate-900 font-black text-sm mt-0.5 block">Diagramas e Tabelas</span>
+              <span className="text-[9px] font-black text-amber-600 uppercase tracking-widest block">Leitura</span>
+              <span className="text-[#213d44] font-black text-sm mt-0.5 block">No App ou em PDF</span>
             </div>
             <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
-              <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest block">Formato</span>
-              <span className="text-slate-900 font-black text-sm mt-0.5 block">A4 p/ Imprimir/Zap</span>
+              <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest block">Formato PDF</span>
+              <span className="text-[#213d44] font-black text-sm mt-0.5 block">A4 p/ Imprimir/Zap</span>
             </div>
           </div>
 
-          {showManualPreview && (
-            <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-3 animate-fadeIn">
-              <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-[0.2em]">
-                Conteúdo incluído no PDF
+          <div className="bg-[#f8f7f3] rounded-2xl border border-[#e2e4df] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-[10px] font-black text-[#213d44] uppercase tracking-[0.2em]">
+                Módulos do Manual — Toque para Abrir
               </h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-700">
-                {[
-                  { n: '01', t: 'Visão Geral e Como Funciona', d: 'Fluxo offline + nuvem, indicadores do topo e seletor de ano.' },
-                  { n: '02', t: 'Instalação (PWA)', d: 'Passo a passo para Android, iPhone/iPad (Safari) e computador.' },
-                  { n: '03', t: 'Conta na Nuvem e Acesso', d: 'Cadastro próprio, Google, e-mail da igreja e recuperação de senha.' },
-                  { n: '04', t: 'Mapa Rápido das 13 Abas', d: 'Tabela de consulta e rotina sugerida semanal e mensal.' },
-                  { n: '05', t: 'Guia Detalhado (Abas 1 a 13)', d: 'Cada recurso explicado de forma contínua e prática.' },
-                  { n: '06', t: 'Regras Padrão da Igreja', d: 'Alpendre, dias especiais, Culto Profético, Dons e privacidade.' },
-                  { n: '07', t: 'Dúvidas Frequentes e Suporte', d: 'Respostas diretas para acesso, offline, relatórios e backups.' },
-                ].map((ch) => (
-                  <div key={ch.n} className="bg-white border border-slate-200/80 rounded-xl p-3 flex items-start gap-3">
-                    <span className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 font-black text-[10px] flex items-center justify-center shrink-0">
-                      {ch.n}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="font-black text-slate-900 text-[11px] leading-snug">{ch.t}</p>
-                      <p className="text-slate-500 text-[10px] mt-0.5 leading-snug">{ch.d}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider hidden sm:inline">
+                Leitura instantânea sem baixar
+              </span>
             </div>
-          )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-700">
+              {MANUAL_CHAPTERS.map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => {
+                    setManualInitialChapter(ch.id);
+                    setManualViewerOpen(true);
+                  }}
+                  className="text-left bg-white hover:bg-[#eff5f6] border border-slate-200/90 hover:border-[#2c525b]/50 rounded-xl p-3.5 flex items-start gap-3 transition-all shadow-sm hover:shadow active:scale-[0.99] group"
+                >
+                  <span className="w-8 h-8 rounded-xl bg-[#e8f0f2] group-hover:bg-[#213d44] text-[#213d44] group-hover:text-white font-black text-[11px] flex items-center justify-center shrink-0 transition-colors">
+                    {ch.id}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-black text-[#213d44] text-[11px] leading-snug">{ch.title}</p>
+                      <span className="material-icons text-slate-300 group-hover:text-[#213d44] text-base shrink-0 transition-colors">
+                        chevron_right
+                      </span>
+                    </div>
+                    <p className="text-slate-500 text-[10px] mt-0.5 leading-snug">{ch.shortDesc}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -552,6 +658,29 @@ const BackupRestore: React.FC<Props> = ({
           )}
         </div>
       </div>
+
+      <AppDialogModal
+        open={Boolean(dialog?.open)}
+        mode={dialog?.mode || 'alert'}
+        title={dialog?.title || ''}
+        message={dialog?.message || ''}
+        confirmLabel={dialog?.confirmLabel}
+        tone={dialog?.tone}
+        onConfirm={() => {
+          const action = dialog?.onConfirm;
+          setDialog(null);
+          action?.();
+        }}
+        onCancel={() => setDialog(null)}
+      />
+
+      <UserManualViewer
+        open={manualViewerOpen}
+        initialChapter={manualInitialChapter}
+        onClose={() => setManualViewerOpen(false)}
+        onDownloadPdf={handleDownloadManual}
+        isGeneratingPdf={isGeneratingManual}
+      />
     </div>
   );
 };

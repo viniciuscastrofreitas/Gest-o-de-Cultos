@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { ServiceRecord, WorkerRolesMap } from '../types';
 import { getWorkerRole, getWorkerRoleMeta } from '../utils/workerRoles';
+import { allowsPropheticMeeting } from '../utils/dateUtils';
 
 interface WorkerEvent { date: string; description: string; isAlpendre?: boolean; }
 interface Props { history: ServiceRecord[]; workers: string[]; workerRoles?: WorkerRolesMap; yearScope?: number | 'all'; }
@@ -31,7 +32,7 @@ const WorkerRanking: React.FC<Props> = ({ history, workers, workerRoles, yearSco
 
       if (r.roles.praise && data[r.roles.praise]) data[r.roles.praise].praise.push({ ...eventBase });
       if (r.roles.word && data[r.roles.word]) data[r.roles.word].word.push({ ...eventBase });
-      if (r.roles.propheticMeeting && r.description !== 'EBD' && r.description !== 'QUARTA-FEIRA' && data[r.roles.propheticMeeting]) {
+      if (r.roles.propheticMeeting && allowsPropheticMeeting(r.date, r.description) && data[r.roles.propheticMeeting]) {
         data[r.roles.propheticMeeting].propheticMeeting.push({ ...eventBase });
       }
     });

@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ServiceRecord } from '../types';
-import { DAY_NAMES_SHORT, parseLocalDate, normalizeServiceDescription } from '../utils/dateUtils';
+import { DAY_NAMES_SHORT, parseLocalDate, normalizeServiceDescription, isEbdService, allowsPropheticMeeting } from '../utils/dateUtils';
 
 interface Props {
   record?: ServiceRecord | null;
@@ -49,7 +49,7 @@ export const ReportModal: React.FC<Props> = ({
       if (r.roles.gate) text += `🚪 *Portão:* ${r.roles.gate}\n`;
       if (r.roles.praise) text += `🎵 *Louvor:* ${r.roles.praise}\n`;
       if (r.roles.word) text += `📖 *Palavra:* ${r.roles.word}\n`;
-      if (r.roles.propheticMeeting) text += `🗣️ *Culto Profético:* ${r.roles.propheticMeeting}\n`;
+      if (r.roles.propheticMeeting && allowsPropheticMeeting(r.date, r.description)) text += `🗣️ *Culto Profético:* ${r.roles.propheticMeeting}\n`;
       if (r.roles.word === 'TRANSMISSÃO') {
         text += `📡 *Satélite:* Transmissão Oficial\n`;
       } else if (r.roles.scripture) {
@@ -63,7 +63,7 @@ export const ReportModal: React.FC<Props> = ({
 
       if (r.attendance) {
         const att = r.attendance;
-        if (r.description === 'EBD') {
+        if (isEbdService(r.date, r.description)) {
           const totalMembers = (att.ebdMembersAdult || 0) + (att.ebdMembersCias || 0);
           const totalVisitors = (att.ebdVisitorsAdult || 0) + (att.ebdVisitorsCias || 0);
           const grandTotal = totalMembers + totalVisitors;
@@ -175,7 +175,7 @@ export const ReportModal: React.FC<Props> = ({
     let attTotal = 0;
     let attDetails = '';
     if (currentRecord.attendance) {
-      if (currentRecord.description === 'EBD') {
+      if (isEbdService(currentRecord.date, currentRecord.description)) {
         const mem = (currentRecord.attendance.ebdMembersAdult || 0) + (currentRecord.attendance.ebdMembersCias || 0);
         const vis = (currentRecord.attendance.ebdVisitorsAdult || 0) + (currentRecord.attendance.ebdVisitorsCias || 0);
         attTotal = mem + vis;
@@ -205,8 +205,11 @@ export const ReportModal: React.FC<Props> = ({
     ctx.font = 'bold 24px Outfit, sans-serif';
     ctx.fillText(attDetails, width - 120, 380);
 
+    const visibleCardProphetic = allowsPropheticMeeting(currentRecord.date, currentRecord.description)
+      ? currentRecord.roles.propheticMeeting
+      : '';
     const hasExtraCardInfo = Boolean(
-      currentRecord.roles.propheticMeeting || currentRecord.spiritualGifts?.hasGifts !== undefined
+      visibleCardProphetic || currentRecord.spiritualGifts?.hasGifts !== undefined
     );
     const rolesBoxH = hasExtraCardInfo ? 220 : 190;
 
@@ -238,10 +241,10 @@ export const ReportModal: React.FC<Props> = ({
     }
 
     if (hasExtraCardInfo) {
-      if (currentRecord.roles.propheticMeeting) {
+      if (visibleCardProphetic) {
         ctx.fillStyle = '#67e8f9';
         ctx.font = 'bold 22px Outfit, sans-serif';
-        ctx.fillText(`Profético: ${currentRecord.roles.propheticMeeting}`, 120, 622);
+        ctx.fillText(`Profético: ${visibleCardProphetic}`, 120, 622);
       }
       if (currentRecord.spiritualGifts?.hasGifts !== undefined) {
         ctx.fillStyle = currentRecord.spiritualGifts.hasGifts ? '#c4b5fd' : '#94a3b8';
@@ -478,7 +481,7 @@ export const ReportModal: React.FC<Props> = ({
 
                   let attTotal = 0;
                   if (r.attendance) {
-                    if (desc === 'EBD') {
+                    if (isEbdService(r.date, r.description)) {
                       attTotal = (r.attendance.ebdMembersAdult || 0) + (r.attendance.ebdMembersCias || 0) +
                                  (r.attendance.ebdVisitorsAdult || 0) + (r.attendance.ebdVisitorsCias || 0);
                     } else {
@@ -511,7 +514,7 @@ export const ReportModal: React.FC<Props> = ({
                       {/* Attendance breakdown */}
                       {r.attendance && (
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                          {r.description === 'EBD' ? (
+                          {isEbdService(r.date, r.description) ? (
                             <>
                               <div className="p-3 bg-white border border-slate-200 rounded-xl">
                                 <span className="text-[9px] font-bold uppercase text-slate-400 block">Membros Adultos</span>
@@ -550,29 +553,36 @@ export const ReportModal: React.FC<Props> = ({
                         <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">
                           Escala de Obreiros
                         </h4>
-                        <div className={`grid grid-cols-1 ${r.roles.propheticMeeting ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 text-xs`}>
-                          <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
-                            <span className="text-[8px] font-black uppercase text-slate-400 block">Portão / Recepção</span>
-                            <span className="font-black text-slate-900">{r.roles.gate || 'Não registrado'}</span>
-                          </div>
-                          <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
-                            <span className="text-[8px] font-black uppercase text-slate-400 block">Louvor</span>
-                            <span className="font-black text-slate-900">{r.roles.praise || 'Não registrado'}</span>
-                          </div>
-                          <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
-                            <span className="text-[8px] font-black uppercase text-slate-400 block">Palavra / Mensagem</span>
-                            <span className="font-black text-slate-900">
-                              {r.roles.word || 'Não registrado'}
-                              {r.roles.scripture ? ` (${r.roles.scripture})` : ''}
-                            </span>
-                          </div>
-                          {r.roles.propheticMeeting && (
-                            <div className="p-3.5 bg-cyan-50 border border-cyan-200 rounded-xl">
-                              <span className="text-[8px] font-black uppercase text-cyan-700 block">Culto Profético</span>
-                              <span className="font-black text-slate-900">{r.roles.propheticMeeting}</span>
+                        {(() => {
+                          const visiblePdfProphetic = allowsPropheticMeeting(r.date, r.description)
+                            ? r.roles.propheticMeeting
+                            : '';
+                          return (
+                            <div className={`grid grid-cols-1 ${visiblePdfProphetic ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 text-xs`}>
+                              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
+                                <span className="text-[8px] font-black uppercase text-slate-400 block">Portão / Recepção</span>
+                                <span className="font-black text-slate-900">{r.roles.gate || 'Não registrado'}</span>
+                              </div>
+                              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
+                                <span className="text-[8px] font-black uppercase text-slate-400 block">Louvor</span>
+                                <span className="font-black text-slate-900">{r.roles.praise || 'Não registrado'}</span>
+                              </div>
+                              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
+                                <span className="text-[8px] font-black uppercase text-slate-400 block">Palavra / Mensagem</span>
+                                <span className="font-black text-slate-900">
+                                  {r.roles.word || 'Não registrado'}
+                                  {r.roles.scripture ? ` (${r.roles.scripture})` : ''}
+                                </span>
+                              </div>
+                              {visiblePdfProphetic && (
+                                <div className="p-3.5 bg-cyan-50 border border-cyan-200 rounded-xl">
+                                  <span className="text-[8px] font-black uppercase text-cyan-700 block">Culto Profético</span>
+                                  <span className="font-black text-slate-900">{visiblePdfProphetic}</span>
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </div>
+                          );
+                        })()}
                         {r.spiritualGifts?.hasGifts !== undefined && (
                           <div className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
                             r.spiritualGifts.hasGifts

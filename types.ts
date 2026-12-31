@@ -84,6 +84,7 @@ export interface AppMetaUpdatedAt {
   workerRoles?: number;
   praiseCollection?: number;
   praiseCollection2027?: number;
+  ignoredGaps?: number;
 }
 
 export interface AppData {
@@ -96,6 +97,7 @@ export interface AppData {
   learningList?: PraiseLearningItem[];
   praiseCollection?: string[];
   praiseCollection2027?: string[];
+  ignoredGaps?: string[];
   deletedIds?: string[];
   metaUpdatedAt?: AppMetaUpdatedAt;
   localUpdatedAt?: number;

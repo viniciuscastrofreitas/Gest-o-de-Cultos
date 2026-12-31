@@ -2,9 +2,28 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { APP_VERSION, DEVELOPER_INFO } from './appInfo';
 import { loadPdfBrandAssets } from './pdfBrandAssets';
+import {
+  MANUAL_AUTH_INTRO,
+  MANUAL_AUTH_METHODS,
+  MANUAL_AUTH_RECOMMENDATION,
+  MANUAL_CHAPTERS,
+  MANUAL_FAQS,
+  MANUAL_FLOW_STEPS,
+  MANUAL_HEADER_INDICATORS,
+  MANUAL_INSTALL_COLUMNS,
+  MANUAL_INSTALL_NOTE,
+  MANUAL_INTRO_TEXT,
+  MANUAL_PILLARS,
+  MANUAL_PRIVACY_NOTE,
+  MANUAL_ROUTINE,
+  MANUAL_RULES,
+  MANUAL_TABS_OVERVIEW,
+  MANUAL_TAB_GUIDES,
+  ManualAccentKey,
+  ManualTabGuideData,
+} from './userManualContent';
 
 export interface UserManualPdfOptions {
-  churchName?: string;
   totalServices?: number;
   totalSongs2018?: number;
   totalSongs2027?: number;
@@ -43,6 +62,15 @@ const COLORS = {
   white: [255, 255, 255] as RGB,
 };
 
+const ACCENT_MAP: Record<ManualAccentKey, { color: RGB; bg: RGB }> = {
+  indigo: { color: COLORS.indigo, bg: COLORS.bgIndigo },
+  emerald: { color: COLORS.emerald, bg: COLORS.emeraldBg },
+  amber: { color: COLORS.amber, bg: COLORS.amberBg },
+  rose: { color: COLORS.rose, bg: COLORS.roseBg },
+  violet: { color: COLORS.violet, bg: COLORS.violetBg },
+  sky: { color: COLORS.sky, bg: COLORS.skyBg },
+};
+
 /** Remove caracteres fora do Latin-1 suportado pela fonte Helvetica nativa do jsPDF */
 const safeText = (text: string | number | null | undefined): string => {
   if (text === null || text === undefined) return '';
@@ -70,16 +98,9 @@ interface TocEntry {
   page: number;
 }
 
-interface TabGuideData {
-  num: string;
-  name: string;
-  group: string;
+interface TabGuideData extends Omit<ManualTabGuideData, 'accent'> {
   accent: RGB;
   accentBg: RGB;
-  purpose: string;
-  bullets: string[];
-  tip: string;
-  diagram?: 'novoCulto' | 'aprendizado' | 'repeticao' | 'cargos';
 }
 
 export const generateUserManualPdf = async (
@@ -94,11 +115,6 @@ export const generateUserManualPdf = async (
   const TOP_Y = 20;
   const BOTTOM_LIMIT = PAGE_H - 18;
 
-  const churchLabel = safeText(
-    options.churchName && options.churchName !== 'Clique aqui'
-      ? options.churchName.toUpperCase()
-      : 'IGREJA CRISTÃ MARANATA'
-  );
   const now = options.generatedAt || new Date();
   const dateLabel = `${String(now.getDate()).padStart(2, '0')}/${String(
     now.getMonth() + 1
@@ -235,11 +251,11 @@ export const generateUserManualPdf = async (
     align: 'center',
   });
 
-  // Nome da igreja
+  // Identificação neutra do aplicativo (sem nome de igreja específica)
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(...COLORS.amberBright);
-  doc.text(churchLabel, MARGIN_X + 8.5, 42);
+  doc.text('GUIA OFICIAL DO APLICATIVO', MARGIN_X + 8.5, 42);
 
   // Título principal
   doc.setFont('helvetica', 'bold');
@@ -337,50 +353,25 @@ export const generateUserManualPdf = async (
   y = TOP_Y;
 
   registerChapter(
-    '01',
-    'Visão Geral e Como Funciona',
-    'A proposta do aplicativo, o funcionamento offline-first e os indicadores exibidos no topo da tela.'
+    MANUAL_CHAPTERS[0].id,
+    MANUAL_CHAPTERS[0].title,
+    MANUAL_CHAPTERS[0].subtitle
   );
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.1);
   doc.setTextColor(...COLORS.slateDark);
-  const introLines = doc.splitTextToSize(
-    safeText(
-      'O aplicativo Gestão de Culto apoia a organização completa dos cultos da Igreja Cristã Maranata. Em um único ambiente, reúne o registro de louvores, textos bíblicos, escalas de obreiros, culto profético, dons espirituais, presença (incluindo EBD), aprendizado de hinos, taxa de repetição e emissão de relatórios pastorais gerais e individuais.'
-    ),
-    CONTENT_W
-  );
+  const introLines = doc.splitTextToSize(safeText(MANUAL_INTRO_TEXT), CONTENT_W);
   doc.text(introLines, MARGIN_X, y);
   y += introLines.length * 4.3 + 4;
 
   // 4 pilares em grade 2x2
-  const pillars: { title: string; desc: string; color: RGB; bg: RGB }[] = [
-    {
-      title: '100% Funcional Sem Internet',
-      desc: 'Os registros ficam gravados na memória do celular (LocalStorage e IndexedDB), permitindo o uso completo dentro do templo mesmo sem sinal ou Wi-Fi.',
-      color: COLORS.emerald,
-      bg: COLORS.emeraldBg,
-    },
-    {
-      title: 'Conta Própria e Nuvem Opcional',
-      desc: 'Crie ou acesse uma conta com e-mail e senha ou Google para sincronizar os dados entre aparelhos com mesclagem automática e privada.',
-      color: COLORS.indigo,
-      bg: COLORS.bgIndigo,
-    },
-    {
-      title: 'Catálogos 2018, 2027 e CIAS',
-      desc: 'Acervo integrado com identidade musical cruzada: a mesma música é reconhecida entre as edições sem gerar duplicidade nas estatísticas.',
-      color: COLORS.amber,
-      bg: COLORS.amberBg,
-    },
-    {
-      title: 'Relatórios em PDF, Excel e WhatsApp',
-      desc: 'Gere resumos rápidos de culto, planilhas Excel de frequência e dons, imagem do registro e Relatório Pastoral completo em PDF ou ZIP.',
-      color: COLORS.sky,
-      bg: COLORS.skyBg,
-    },
-  ];
+  const pillars = MANUAL_PILLARS.map((p) => ({
+    title: p.title,
+    desc: p.desc,
+    color: ACCENT_MAP[p.accent].color,
+    bg: ACCENT_MAP[p.accent].bg,
+  }));
   const pGap = 4;
   const pW = (CONTENT_W - pGap) / 2;
   const pH = 22.5;
@@ -418,12 +409,10 @@ export const generateUserManualPdf = async (
   doc.setLineWidth(0.35);
   doc.roundedRect(MARGIN_X, y, CONTENT_W, boxH + 8, 3, 3, 'FD');
 
-  const flowSteps: { step: string; title: string; sub: string; color: RGB }[] = [
-    { step: '1', title: 'Na Igreja', sub: 'Registre o culto\nmesmo sem sinal', color: COLORS.indigoMid },
-    { step: '2', title: 'No Aparelho', sub: 'Gravação imediata\nna memória interna', color: COLORS.emerald },
-    { step: '3', title: 'Com Internet', sub: 'Envio automático\nse estiver logado', color: COLORS.amber },
-    { step: '4', title: 'Outros Aparelhos', sub: 'Mesclagem segura\nsem perder dados', color: COLORS.sky },
-  ];
+  const flowSteps = MANUAL_FLOW_STEPS.map((st) => ({
+    ...st,
+    color: st.accent === 'indigo' ? COLORS.indigoMid : ACCENT_MAP[st.accent].color,
+  }));
   const fGap = 5.5;
   const fW = (CONTENT_W - 8 - fGap * 3) / 4;
   const fy = y + 4;
@@ -468,15 +457,7 @@ export const generateUserManualPdf = async (
     startY: y,
     margin: { left: MARGIN_X, right: MARGIN_X },
     head: [['Indicador na Tela', 'Significado']],
-    body: [
-      ['Nome da igreja (topo)', 'Toque no nome ou no ícone de lápis para personalizar; esse título sai nos relatórios e PDFs.'],
-      ['100% Salvo no Aparelho', 'Modo local ativo (sem login ou sem internet). Todos os registros permanecem salvos no celular.'],
-      ['Nuvem Conectada', 'Conta conectada e sincronizada com o servidor.'],
-      ['Sincronizando...', 'Enviando ou recebendo atualizações entre aparelhos da mesma conta.'],
-      ['Salvo Local - Envio Pendente', 'Registro garantido no aparelho; será enviado automaticamente assim que houver internet.'],
-      ['Erro Conexão', 'Oscilação temporária de rede. Os dados locais continuam intactos e seguros.'],
-      ['Ciclo / Ano dos Dados', 'Seletor presente nas abas de análise para consultar um ano específico ou Geral (Todos).'],
-    ],
+    body: MANUAL_HEADER_INDICATORS.map(([k, v]) => [safeText(k), safeText(v)]),
     theme: 'grid',
     headStyles: { fillColor: COLORS.navy, textColor: COLORS.white, fontSize: 7.8, cellPadding: 2.5 },
     bodyStyles: { fontSize: 7.6, textColor: COLORS.slateDark, cellPadding: 2.2 },
@@ -491,53 +472,20 @@ export const generateUserManualPdf = async (
   // CAPÍTULO 02 - INSTALAÇÃO NO CELULAR E NO COMPUTADOR (PWA)
   // =========================================================================
   registerChapter(
-    '02',
-    'Instalação no Celular e no Computador',
-    'Adicione o aplicativo à tela inicial para abrir em tela cheia, com abertura rápida e uso em modo avião.',
-    80
+    MANUAL_CHAPTERS[1].id,
+    MANUAL_CHAPTERS[1].title,
+    MANUAL_CHAPTERS[1].subtitle,
+    92
   );
 
-  const installCols: { title: string; browser: string; color: RGB; bg: RGB; steps: string[] }[] = [
-    {
-      title: 'Android',
-      browser: 'Chrome / Edge',
-      color: COLORS.emerald,
-      bg: COLORS.emeraldBg,
-      steps: [
-        'Abra o endereço do aplicativo no navegador.',
-        'Toque em "Instalar App" (topo/banner) ou nos três pontinhos do menu.',
-        'Escolha "Instalar aplicativo" ou "Adicionar à tela inicial".',
-        'Confirme e abra pelo ícone criado na tela inicial.',
-      ],
-    },
-    {
-      title: 'iPhone / iPad',
-      browser: 'Safari (obrigatório)',
-      color: COLORS.indigo,
-      bg: COLORS.bgIndigo,
-      steps: [
-        'Abra o endereço do aplicativo usando o Safari.',
-        'Toque em "Compartilhar" (quadrado com seta para cima).',
-        'Role e toque em "Adicionar à Tela de Início" (+).',
-        'Confirme em "Adicionar" no canto superior direito.',
-      ],
-    },
-    {
-      title: 'Computador',
-      browser: 'Chrome / Edge',
-      color: COLORS.sky,
-      bg: COLORS.skyBg,
-      steps: [
-        'Acesse o endereço do aplicativo no navegador.',
-        'Clique no ícone de instalação na barra de endereço.',
-        'Ou clique no botão "Instalar App" no cabeçalho.',
-        'Confirme para criar o atalho na Área de Trabalho.',
-      ],
-    },
-  ];
+  const installCols = MANUAL_INSTALL_COLUMNS.map((col) => ({
+    ...col,
+    color: ACCENT_MAP[col.accent].color,
+    bg: ACCENT_MAP[col.accent].bg,
+  }));
   const iGap = 4;
   const iW = (CONTENT_W - iGap * 2) / 3;
-  const iH = 54;
+  const iH = 66;
   installCols.forEach((col, idx) => {
     const cx = MARGIN_X + idx * (iW + iGap);
     doc.setFillColor(...COLORS.white);
@@ -552,7 +500,7 @@ export const generateUserManualPdf = async (
     doc.setTextColor(...col.color);
     doc.text(col.title, cx + iW / 2, y + 6.2, { align: 'center' });
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.6);
+    doc.setFontSize(6.4);
     doc.setTextColor(...COLORS.slateMuted);
     doc.text(col.browser.toUpperCase(), cx + iW / 2, y + 10.7, { align: 'center' });
 
@@ -566,11 +514,11 @@ export const generateUserManualPdf = async (
       doc.text(String(sIdx + 1), cx + 5.5, sy + 0.2, { align: 'center' });
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.1);
+      doc.setFontSize(6.85);
       doc.setTextColor(...COLORS.slateDark);
       const sl = doc.splitTextToSize(safeText(step), iW - 11.5);
       doc.text(sl, cx + 9.2, sy);
-      sy += sl.length * 3.3 + 2.2;
+      sy += sl.length * 3.15 + 2.0;
     });
   });
   y += iH + 5;
@@ -578,23 +526,16 @@ export const generateUserManualPdf = async (
   doc.setFillColor(...COLORS.amberBg);
   doc.setDrawColor(...COLORS.amberBright);
   doc.setLineWidth(0.4);
-  doc.roundedRect(MARGIN_X, y, CONTENT_W, 13.5, 2, 2, 'FD');
+  doc.roundedRect(MARGIN_X, y, CONTENT_W, 18, 2, 2, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.8);
   doc.setTextColor(...COLORS.amber);
-  doc.text('IMPORTANTE:', MARGIN_X + 4, y + 5.3);
+  doc.text('IMPORTANTE (WHATSAPP E PRIMEIRO ACESSO):', MARGIN_X + 4, y + 5.3);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.4);
+  doc.setFontSize(7.25);
   doc.setTextColor(...COLORS.slateDark);
-  doc.text(
-    safeText(
-      'Depois de instalado, o navegador mantém todo o aplicativo gravado localmente. Abra ao menos uma vez com internet antes do primeiro culto; nas próximas vezes ele abre normalmente mesmo sem sinal ou em modo avião.'
-    ),
-    MARGIN_X + 4,
-    y + 9.7,
-    { maxWidth: CONTENT_W - 8 }
-  );
-  y += 18;
+  doc.text(safeText(MANUAL_INSTALL_NOTE), MARGIN_X + 4, y + 9.7, { maxWidth: CONTENT_W - 8 });
+  y += 22;
 
   // =========================================================================
   // CAPÍTULO 03 - CONTA NA NUVEM, ACESSO GOOGLE E GESTÃO COMPARTILHADA
@@ -603,24 +544,19 @@ export const generateUserManualPdf = async (
   y = TOP_Y;
 
   registerChapter(
-    '03',
-    'Conta na Nuvem e Acesso Compartilhado',
-    'Como criar seu próprio login, entrar com Google, recuperar a senha e organizar o acesso entre os gestores da igreja.'
+    MANUAL_CHAPTERS[2].id,
+    MANUAL_CHAPTERS[2].title,
+    MANUAL_CHAPTERS[2].subtitle
   );
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.0);
   doc.setTextColor(...COLORS.slateDark);
-  const authIntro = doc.splitTextToSize(
-    safeText(
-      'A sincronização em nuvem é opcional e totalmente privada: cada conta acessa apenas os próprios cultos, listas de louvores, obreiros e configurações. Qualquer igreja ou gestor pode criar seu próprio acesso diretamente pela tela de login do aplicativo, sem depender de liberação manual.'
-    ),
-    CONTENT_W
-  );
+  const authIntro = doc.splitTextToSize(safeText(MANUAL_AUTH_INTRO), CONTENT_W);
   doc.text(authIntro, MARGIN_X, y);
   y += authIntro.length * 4.2 + 4;
 
-  // Recomendação destacada: E-mail próprio da igreja
+  // Recomendação destacada: E-mail dedicado compartilhável
   doc.setFillColor(...COLORS.bgIndigo);
   doc.setDrawColor(...COLORS.indigo);
   doc.setLineWidth(0.45);
@@ -630,16 +566,11 @@ export const generateUserManualPdf = async (
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.4);
   doc.setTextColor(...COLORS.indigo);
-  doc.text('RECOMENDAÇÃO PARA IGREJAS: USE UM E-MAIL PRÓPRIO DA IGREJA', MARGIN_X + 6.5, y + 6.0);
+  doc.text('RECOMENDAÇÃO: USE UM E-MAIL PRÓPRIO DA EQUIPE', MARGIN_X + 6.5, y + 6.0);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.6);
   doc.setTextColor(...COLORS.slateDark);
-  const recText = doc.splitTextToSize(
-    safeText(
-      'Prefira criar ou entrar com um e-mail dedicado da igreja (em vez de uma conta pessoal). Assim, os gestores responsáveis pelo relatório podem compartilhar as mesmas credenciais, manter o histórico centralizado em um único lugar e garantir continuidade caso a equipe mude.'
-    ),
-    CONTENT_W - 11
-  );
+  const recText = doc.splitTextToSize(safeText(MANUAL_AUTH_RECOMMENDATION), CONTENT_W - 11);
   doc.text(recText, MARGIN_X + 6.5, y + 10.7);
   y += 23.5;
 
@@ -648,28 +579,7 @@ export const generateUserManualPdf = async (
     startY: y,
     margin: { left: MARGIN_X, right: MARGIN_X },
     head: [['Opção na Tela de Login', 'Como Funciona']],
-    body: [
-      [
-        'Criar conta (e-mail e senha)',
-        'Na aba "Criar conta", informe o e-mail (preferencialmente da igreja) e uma senha com pelo menos 6 caracteres, confirmando a digitação. Caso a confirmação de e-mail esteja ativa, basta clicar no link recebido na caixa de entrada ou spam antes do primeiro acesso.',
-      ],
-      [
-        'Entrar (e-mail e senha)',
-        'Acesse uma conta já cadastrada digitando e-mail e senha. O ícone de olho ao lado do campo permite conferir a senha digitada antes de confirmar.',
-      ],
-      [
-        'Entrar / Cadastrar com Google',
-        'Acesso rápido em um toque utilizando uma conta Google (ideal se a igreja já possui um Gmail próprio). Nenhuma informação pessoal além do identificador básico de autenticação é acessada.',
-      ],
-      [
-        'Esqueci minha senha',
-        'Ao acionar essa opção e informar o e-mail cadastrado, um link seguro é enviado para definir uma nova senha diretamente dentro do aplicativo.',
-      ],
-      [
-        'Sincronização entre aparelhos',
-        'Com a mesma conta conectada em mais de um celular ou computador, os dados são mesclados automaticamente sempre que houver conexão com a internet.',
-      ],
-    ],
+    body: MANUAL_AUTH_METHODS.map(([k, v]) => [safeText(k), safeText(v)]),
     theme: 'grid',
     headStyles: { fillColor: COLORS.navy, textColor: COLORS.white, fontSize: 7.8, cellPadding: 2.6 },
     bodyStyles: { fontSize: 7.5, textColor: COLORS.slateDark, cellPadding: 2.4 },
@@ -692,12 +602,7 @@ export const generateUserManualPdf = async (
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.4);
   doc.setTextColor(...COLORS.slate);
-  const privLines = doc.splitTextToSize(
-    safeText(
-      'Os registros pertencem exclusivamente a cada conta: o aplicativo não exibe anúncios, não comercializa dados e não compartilha informações com terceiros. A Política de Privacidade (/privacidade.html) e os Termos de Serviço (/termos.html) ficam disponíveis publicamente no endereço do app.'
-    ),
-    CONTENT_W - 10
-  );
+  const privLines = doc.splitTextToSize(safeText(MANUAL_PRIVACY_NOTE), CONTENT_W - 10);
   doc.text(privLines, MARGIN_X + 5, y + 10.4);
   y += 25;
 
@@ -705,9 +610,9 @@ export const generateUserManualPdf = async (
   // CAPÍTULO 04 - MAPA RÁPIDO DAS 13 ABAS E ROTINA
   // =========================================================================
   registerChapter(
-    '04',
-    'Mapa Rápido das 13 Abas',
-    'Visão geral de todo o menu lateral para localizar rapidamente onde realizar cada tarefa.',
+    MANUAL_CHAPTERS[3].id,
+    MANUAL_CHAPTERS[3].title,
+    MANUAL_CHAPTERS[3].subtitle,
     80
   );
 
@@ -715,21 +620,7 @@ export const generateUserManualPdf = async (
     startY: y,
     margin: { left: MARGIN_X, right: MARGIN_X },
     head: [['#', 'Aba do Menu', 'Grupo', 'Finalidade Principal']],
-    body: [
-      ['1', 'Novo Culto', 'Dia a Dia', 'Data, Culto Profético, louvores, texto bíblico, escala, dons e frequência.'],
-      ['2', 'Histórico', 'Dia a Dia', 'Consulta por mês, filtros, edição, compartilhamento e Lacunas de Dados.'],
-      ['3', 'Frequência e Dons', 'Dia a Dia', 'Painel de presença, sub-aba de Dons Espirituais e planilhas Excel (.xlsx).'],
-      ['4', 'Hinos Restantes', 'Louvores', 'Hinos ainda não cantados por categoria com cruzamento entre 2018 e 2027.'],
-      ['5', 'Aprendizado', 'Louvores', 'Acompanhamento de hinos em 4 etapas: Fila, Pratica, Corrigir e Sabemos.'],
-      ['6', 'Ranking Hinos', 'Louvores', 'Mais e menos cantados por edição (Todos, Sem Clamor e Clamor).'],
-      ['7', 'Taxa de Repetição', 'Louvores', 'Avaliação de recorrência e intervalo em dias entre repetições.'],
-      ['8', 'Coletâneas', 'Louvores', 'Acervo oficial (2018, 2027 e CIAS) e gestão de louvores avulsos.'],
-      ['9', 'Ranking Obreiros', 'Equipe', 'Atuações por irmão (Portão, Louvor, Palavra e Profético) com datas.'],
-      ['10', 'Sugestão Escala', 'Equipe', 'Apoio equilibrado à escala por dia da semana e função permitida.'],
-      ['11', 'Gerenciar Obreiros', 'Equipe', 'Cadastro, edição de nome e cargo (atualiza histórico) e selo de função.'],
-      ['12', 'Relatório Pastoral', 'Relatórios', 'Relatório Geral da Igreja e Individual por Obreiro em tela, PDF, ZIP e Zap.'],
-      ['13', 'Backup / Nuvem / Manual', 'Sistema', 'Sincronia, gravação offline, backup JSON, manual em PDF e suporte.'],
-    ],
+    body: MANUAL_TABS_OVERVIEW.map((r) => [r.num, safeText(r.name), safeText(r.group), safeText(r.purpose)]),
     theme: 'striped',
     headStyles: { fillColor: COLORS.navy, textColor: COLORS.white, fontSize: 7.8, cellPadding: 2.5 },
     bodyStyles: { fontSize: 7.4, textColor: COLORS.slateDark, cellPadding: 2.2 },
@@ -779,13 +670,11 @@ export const generateUserManualPdf = async (
   doc.setTextColor(...COLORS.navy);
   doc.text('ROTINA SUGERIDA DE USO SEMANAL E MENSAL', MARGIN_X + 5, y + 6.8);
 
-  const routine: { when: string; action: string; color: RGB }[] = [
-    { when: 'Antes do culto', action: 'Consulte Sugestão Escala e Taxa de Repetição ao preparar a escala e o repertório.', color: COLORS.indigo },
-    { when: 'Durante / após', action: 'Lance louvores, texto bíblico, escala, dons e frequência em Novo Culto (funciona offline).', color: COLORS.emerald },
-    { when: 'Logo em seguida', action: 'Abra o Histórico e compartilhe o resumo formatado no grupo de WhatsApp.', color: COLORS.sky },
-    { when: 'Todo fim de mês', action: 'Revise Lacunas de Dados no Histórico e baixe um arquivo .json em Backup / Nuvem.', color: COLORS.amber },
-    { when: 'Reunião pastoral', action: 'Emita o PDF Geral da Igreja ou os PDFs Individuais por Obreiro no Relatório Pastoral.', color: COLORS.violet },
-  ];
+  const routine = MANUAL_ROUTINE.map((rt) => ({
+    when: rt.when,
+    action: rt.action,
+    color: ACCENT_MAP[rt.accent].color,
+  }));
   let ry = y + 12.8;
   routine.forEach((rt) => {
     doc.setFillColor(...rt.color);
@@ -809,218 +698,16 @@ export const generateUserManualPdf = async (
   y = TOP_Y;
 
   registerChapter(
-    '05',
-    'Guia Detalhado de Cada Aba',
-    'Explicação contínua e prática dos recursos, campos, filtros e boas práticas de cada tela do sistema.'
+    MANUAL_CHAPTERS[4].id,
+    MANUAL_CHAPTERS[4].title,
+    MANUAL_CHAPTERS[4].subtitle
   );
 
-  const tabGuides: TabGuideData[] = [
-    {
-      num: '1',
-      name: 'Novo Culto',
-      group: 'DIA A DIA',
-      accent: COLORS.indigo,
-      accentBg: COLORS.bgIndigo,
-      purpose: 'Formulário principal para lançar um novo culto ou editar um registro vindo do Histórico.',
-      bullets: [
-        'Data e tipo automático: reconhece Segunda (Glorificação), Quarta (Senhoras) e Quinta (Oração). No domingo, permite alternar entre EBD e DOM (noite).',
-        'Reunião de Culto Profético: posicionada logo abaixo da data, registra o irmão cadastrado responsável (oculta na EBD e na Quarta-feira das Senhoras; não aceita Visitante nem Transmissão e não sai no compartilhamento rápido dos hinos).',
-        'Seleção de louvores com filtros diretos: botões Todos, Coletânea 2018, Coletânea 2027, CIAS e Avulsos ficam acima da busca, com filtro de categoria logo abaixo. Digitar um número com uma edição selecionada filtra somente aquela coletânea.',
-        'Contagem anual e alerta pela data do culto: o número de vezes cantadas e os dias desde a última vez consideram apenas o ano da data marcada no formulário (reiniciando na virada de ano), comparando com a data do culto e não com a data de hoje.',
-        'Lista ordenada e completa: exibe todos os hinos adicionados com numeração sequencial (#1, #2, #3...), nomes completos dos grupos e reorganização por arrastar e soltar.',
-        'Escala com Alpendre: no Portão é possível adicionar vários irmãos e marcar a etiqueta "Alpendre", que permanece identificada nos detalhes e soma junto ao Portão nos relatórios.',
-        'Texto Bíblico em 3 campos: campo Livro com busca inteligente nos 66 livros (sigla ou nome, avançando o foco automaticamente para o capítulo), Cap. numérico com aviso suave se ultrapassar o total do livro, e Versículo(s) com "-" para intervalo (6-10) e "," para separados (6, 10), além de prévia pronta e atalho Texto livre.',
-        'Dons Espirituais: logo acima de Frequência, registra se houve dons (Sim/Não) e, quando Sim, a quantidade. Aplica-se a todos os cultos, inclusive Quarta e EBD.',
-        'Frequência inteligente: nos cultos normais pede Membros e Visitantes; na EBD separa Adultos e CIAS com soma automática.',
-      ],
-      tip: 'O rascunho é gravado automaticamente a cada alteração. Se fechar o aplicativo durante o culto, tudo continua preenchido ao retornar.',
-      diagram: 'novoCulto',
-    },
-    {
-      num: '2',
-      name: 'Histórico & Lacunas de Dados',
-      group: 'DIA A DIA',
-      accent: COLORS.indigo,
-      accentBg: COLORS.bgIndigo,
-      purpose: 'Reúne todos os cultos registrados, organizados por mês e ano, com busca, relatórios e conferência de preenchimento.',
-      bullets: [
-        'Busca e filtros combináveis: localize registros por data, obreiro, hino, texto bíblico, tipo de culto ou edição da coletânea.',
-        'Ações rápidas em cada culto: Editar (reabre preenchido em Novo Culto), Excluir ou emitir Relatório.',
-        'Exportação individual ou em lote: WhatsApp, PDF/Imprimir ou Imagem, apresentando também Culto Profético e Dons Espirituais quando registrados.',
-        'Subaba Lacunas de Dados: analisa o ano vigente e lista datas sem culto lançado (exceto sexta-feira), bem como cultos sem louvores ou sem frequência.',
-        'Preenchimento assistido: toque em uma lacuna para abrir o formulário com data e tipo já definidos, ou ignore feriados e exceções.',
-      ],
-      tip: 'Faça uma revisão mensal em Lacunas de Dados para assegurar que nenhum culto ficou sem lista de hinos ou contagem de presença.',
-    },
-    {
-      num: '3',
-      name: 'Frequência e Dons',
-      group: 'DIA A DIA',
-      accent: COLORS.indigo,
-      accentBg: COLORS.bgIndigo,
-      purpose: 'Painel analítico de presença e Dons Espirituais, com médias, evolução mensal e integração com planilhas Excel.',
-      bullets: [
-        'Filtros flexíveis: últimos 30, 90, 180 dias, Ano ou Tudo, além de Tipo de Culto e campo de busca.',
-        'Visão Geral: Média de Público, Membros, Visitantes, Pico e Menor Presença, acompanhados do resumo de Dons Espirituais.',
-        'Sub-aba Dons Espirituais: exibe totais, percentual de cultos com dons, média, gráfico mensal (Total ou %) ao lado da média de presença, divisão por tipo de culto e lista clicável.',
-        'Lista Detalhada: inclui a coluna Dons (Sim (X), Não ou "-") com acesso direto para editar o culto.',
-        'Excel completo (.xlsx/.xls/.csv): oferece modelo pronto, exportação e importação inteligente com colunas opcionais de Dons Espirituais (quando vêm em branco, os valores já salvos no app são mantidos).',
-      ],
-      tip: 'A importação de planilhas Excel é segura para atualizar apenas frequência sem apagar dados de dons ou louvores já lançados.',
-    },
-    {
-      num: '4',
-      name: 'Hinos Restantes',
-      group: 'LOUVORES',
-      accent: COLORS.emerald,
-      accentBg: COLORS.emeraldBg,
-      purpose: 'Identifica os hinos ainda não cantados e os já executados, organizados por categoria e percentual de avanço.',
-      bullets: [
-        'Identidade musical cruzada: reconhece a mesma música entre Coletânea 2018 e 2027 para não listar como pendente um hino já cantado na outra edição.',
-        'Período livre: filtre por Data inicial e Data final para analisar qualquer intervalo desejado.',
-        'Busca direta por número ou parte do título dentro de cada categoria.',
-        'Compartilhamento no WhatsApp: gera relatório geral ou de uma categoria específica pronto para envio.',
-      ],
-      tip: 'Use esta aba ao planejar o repertório para dar vez a hinos pouco cantados dentro de cada categoria.',
-    },
-    {
-      num: '5',
-      name: 'Aprendizado',
-      group: 'LOUVORES',
-      accent: COLORS.emerald,
-      accentBg: COLORS.emeraldBg,
-      purpose: 'Organiza os hinos novos ou em revisão da igreja em quatro etapas claras de evolução.',
-      bullets: [
-        'Inclusão unificada pela busca de Coletânea 2018, 2027, CIAS ou Avulsos.',
-        'Painel de Progresso Geral com contagem por etapa e filtro rápido.',
-        'Alteração de etapa com um toque conforme a igreja avança nos ensaios.',
-      ],
-      tip: 'O resumo da lista de aprendizado é integrado automaticamente na seção de louvores do Relatório Pastoral.',
-      diagram: 'aprendizado',
-    },
-    {
-      num: '6',
-      name: 'Ranking Hinos',
-      group: 'LOUVORES',
-      accent: COLORS.emerald,
-      accentBg: COLORS.emeraldBg,
-      purpose: 'Classifica os hinos do mais cantado ao menos cantado por edição ou de forma consolidada.',
-      bullets: [
-        'Cinco visões independentes: Coletânea 2018, Coletânea 2027, CIAS, Avulsos e Histórico Consolidado (2018 + 2027).',
-        'Filtros Todos, Sem Clamor e Clamor dentro de 2018, 2027 e CIAS.',
-        'Quadro expansível "Recorrência do Clamor" (em 2027 separa Clamor 1-56 e Corinhos de Clamor 823-827).',
-        'No Consolidado, filtre por Presentes em 2018 e 2027, Exclusivos 2018, Exclusivos 2027 ou Todos do Acervo.',
-      ],
-      tip: 'O filtro "Sem Clamor" facilita observar a variedade real do repertório geral sem o peso dos hinos de abertura.',
-    },
-    {
-      num: '7',
-      name: 'Taxa de Repetição',
-      group: 'LOUVORES',
-      accent: COLORS.emerald,
-      accentBg: COLORS.emeraldBg,
-      purpose: 'Mede a saúde do rodízio mostrando quantas vezes cada hino se repetiu e o intervalo entre execuções.',
-      bullets: [
-        'Escopo por Coletânea 2018, 2027, CIAS ou Avulsos, com subfiltro Todos, Principais ou Clamor.',
-        'Três formas de leitura: vezes cantadas no período, intervalos (< 7, < 15 e < 30 dias) e distribuição mensal.',
-        'Busca rápida, ordenação e botão de resumo formatado para WhatsApp.',
-      ],
-      tip: 'Um hino cantado de 2 a 4 vezes no ano e espaçado por 30 dias ou mais indica um rodízio equilibrado.',
-      diagram: 'repeticao',
-    },
-    {
-      num: '8',
-      name: 'Coletâneas',
-      group: 'LOUVORES',
-      accent: COLORS.emerald,
-      accentBg: COLORS.emeraldBg,
-      purpose: 'Consulta completa dos catálogos oficiais e manutenção dos louvores avulsos da igreja.',
-      bullets: [
-        'Navegue entre Todas as Edições, Coletânea 2018, Coletânea 2027, CIAS e Avulsos.',
-        'Pesquise por número ou trecho do título em qualquer edição.',
-        'Cadastre, edite ou exclua louvores avulsos; ao renomear um avulso, os registros anteriores do histórico são atualizados automaticamente.',
-      ],
-      tip: 'Mantenha nomes padronizados nos avulsos (evitando grafias duplicadas) para preservar a precisão dos rankings.',
-    },
-    {
-      num: '9',
-      name: 'Ranking Obreiros',
-      group: 'EQUIPE',
-      accent: COLORS.amber,
-      accentBg: COLORS.amberBg,
-      purpose: 'Apresenta as atuações de cada irmão no período, separadas por Portão, Louvor, Palavra e Culto Profético.',
-      bullets: [
-        'Ordenação do maior para o menor total de atuações, exibindo o selo do cargo ao lado do nome.',
-        'Os quatro quadros de função são clicáveis e abrem uma gaveta lateral com todas as datas e cultos realizados.',
-        'Atuações marcadas como Alpendre aparecem identificadas no detalhe e somam junto ao Portão.',
-      ],
-      tip: 'Alterne o seletor "Ciclo / Ano dos Dados" no topo para comparar o ano vigente com o acumulado histórico.',
-    },
-    {
-      num: '10',
-      name: 'Sugestão Escala',
-      group: 'EQUIPE',
-      accent: COLORS.amber,
-      accentBg: COLORS.amberBg,
-      purpose: 'Apoia a montagem equilibrada da escala semanal destacando quem atuou menos em cada dia.',
-      bullets: [
-        'Filtre por GERAL, SEGUNDA, TERÇA, QUARTA, QUINTA, SÁBADO, EBD e DOM.',
-        'Respeita automaticamente as funções válidas de cada tipo de culto (por exemplo, Quarta apenas Portão; EBD sem Culto Profético).',
-      ],
-      tip: 'Utilize as sugestões como ponto de partida para distribuir oportunidades sem sobrecarregar sempre os mesmos irmãos.',
-    },
-    {
-      num: '11',
-      name: 'Gerenciar Obreiros',
-      group: 'EQUIPE',
-      accent: COLORS.amber,
-      accentBg: COLORS.amberBg,
-      purpose: 'Cadastro oficial da equipe, com seleção de cargo e edição completa de nome e função.',
-      bullets: [
-        'Ao cadastrar um irmão, defina o cargo diretamente no formulário: Pastor, Ungido, Diácono ou Obreiro.',
-        'A lista exibe apenas o selo da função escolhida ao lado de cada nome, mantendo a leitura limpa e organizada.',
-        'Pelo ícone de lápis é possível editar nome e cargo: ao alterar o nome, todos os cultos (Portão com Alpendre, Louvor, Palavra e Culto Profético), rascunho, rankings, relatórios e notas individuais são atualizados automaticamente e sincronizados na nuvem.',
-        'A exclusão exige confirmação e preserva o histórico já registrado dos cultos anteriores.',
-      ],
-      tip: 'Classificar corretamente cada cargo garante a identificação exata no Ranking, na Origem da Palavra e nas regras do Relatório Pastoral.',
-      diagram: 'cargos',
-    },
-    {
-      num: '12',
-      name: 'Relatório Pastoral',
-      group: 'RELATÓRIOS',
-      accent: COLORS.violet,
-      accentBg: COLORS.violetBg,
-      purpose: 'Reúne o Relatório Geral da Igreja e o Relatório Individual por Obreiro para reuniões e acompanhamento privado.',
-      bullets: [
-        'Dois modos no topo: Relatório Geral da Igreja (panorama completo) e Individual por Obreiro (documento privado de um irmão por vez).',
-        'Períodos prontos (Ano/Histórico, 1º ou 2º Semestre, Mês específico, 30 ou 90 dias) ou intervalo Personalizado.',
-        'Blocos personalizáveis no Geral: escolha exatamente quais seções exibir (Geral, Presença e Dons, Louvores, Equipe e Extras), com atalhos Relatório Completo, Resumo Essencial e Limpar, salvos automaticamente.',
-        'Cobertura Geral e por Categoria nos Louvores: exibe o percentual total da Coletânea Principal (incluindo Clamor) e da Coletânea CIAS, com o detalhamento por categoria logo abaixo. A visão sem Clamor fica dedicada à Taxa de Repetição. Em Mais Cantados são exibidos os Top 5 de Clamor e Top 5 de CIAS.',
-        'Relatório Individual privado: apresenta apenas os registros daquele irmão (sem rankings, comparativos ou nomes dos demais), com quantidade real e percentual por função, dias da semana e livros bíblicos.',
-        'Panorama da Igreja e reflexão no Individual: opção para incluir frequência geral e Dons Espirituais (sem a parte de louvores), mensagem final encorajadora e espaço para observação do pastor.',
-        'Exportação completa: baixe PDF do Geral ou do Individual, compartilhe no WhatsApp ou gere um pacote ZIP com um PDF separado por obreiro.',
-      ],
-      tip: 'Use "Resumo Essencial" em reuniões rápidas e o pacote .zip individual para encaminhar cada acompanhamento com privacidade.',
-    },
-    {
-      num: '13',
-      name: 'Backup / Nuvem / Manual',
-      group: 'SISTEMA',
-      accent: COLORS.sky,
-      accentBg: COLORS.skyBg,
-      purpose: 'Central de sincronização, cópias de segurança, acesso a este manual e suporte técnico.',
-      bullets: [
-        'Nuvem e Conta: exibe o e-mail conectado (recomenda-se e-mail próprio da igreja para gestão compartilhada), status da conexão, última sincronia e botão "Forçar Sincronia".',
-        'Modo Igreja (Sem Internet): o botão "Garantir Gravação no Celular" confirma a persistência dos cultos e hinos na memória interna.',
-        'Exportar e Importar Local: baixe um arquivo .json completo ou restaure um backup anterior quando necessário.',
-        'Manual do Usuário: visualize o sumário na tela ou gere este PDF atualizado para leitura, compartilhamento ou impressão.',
-        'Forçar Atualização: limpa apenas o cache visual antigo do navegador sem apagar nenhum registro salvo.',
-        'Sobre o App e Contato: traz a versão instalada, o atalho para rever o resumo de novidades da última atualização e os canais diretos de suporte.',
-      ],
-      tip: 'Mantenha um backup mensal em arquivo .json fora do celular (e-mail, computador ou nuvem) como camada extra de segurança.',
-    },
-  ];
+  const tabGuides: TabGuideData[] = MANUAL_TAB_GUIDES.map((t) => ({
+    ...t,
+    accent: ACCENT_MAP[t.accent].color,
+    accentBg: ACCENT_MAP[t.accent].bg,
+  }));
 
   const drawInlineDiagram = (
     kind: NonNullable<TabGuideData['diagram']>,
@@ -1230,77 +917,16 @@ export const generateUserManualPdf = async (
   ensureSpace(78);
   y += 2;
   registerChapter(
-    '06',
-    'Regras Padrão da Igreja no Sistema',
-    'Critérios aplicados automaticamente para manter estatísticas, escalas e relatórios fiéis à realidade dos cultos.'
+    MANUAL_CHAPTERS[5].id,
+    MANUAL_CHAPTERS[5].title,
+    MANUAL_CHAPTERS[5].subtitle
   );
 
   autoTable(doc, {
     startY: y,
     margin: { left: MARGIN_X, right: MARGIN_X },
     head: [['Regra / Situação', 'Como é contabilizado', 'Nas sugestões e relatórios']],
-    body: [
-      [
-        'Alpendre',
-        'Mantém a etiqueta "(Alpendre)" na lista detalhada, mas soma junto ao Portão.',
-        'Conta normalmente como atuação de Portão.',
-      ],
-      [
-        'Quarta-feira (Senhoras)',
-        'Registra e contabiliza apenas a função Portão.',
-        'Não sugere Louvor nem Palavra neste dia.',
-      ],
-      [
-        'Segunda-feira (Glorificação)',
-        'Registra e contabiliza Portão, Louvor e Culto Profético.',
-        'Não sugere Palavra neste dia.',
-      ],
-      [
-        'Domingo à noite (Palavra)',
-        'Quando preenchido, contabiliza normalmente para quem ministrou.',
-        'Não sugere para obreiros/diáconos/ungidos (normalmente Pastor).',
-      ],
-      [
-        'EBD (Palavra)',
-        'Quando preenchido, contabiliza normalmente para quem ministrou.',
-        'Não sugere para obreiros/diáconos/ungidos (Pastor ou satélite).',
-      ],
-      [
-        'Reunião de Culto Profético',
-        'Sempre 1 irmão cadastrado (sem Visitante/Transmissão). Oculta na EBD e na Quarta.',
-        'Soma no Ranking e Sugestão Escala; fica fora do envio rápido de hinos.',
-      ],
-      [
-        'Dons Espirituais',
-        'Registro Sim/Não e quantidade, válido para todos os cultos (inclui EBD).',
-        'Integra Histórico, Frequência e Dons e Relatório Pastoral.',
-      ],
-      [
-        'Hinos de Clamor',
-        'Incluídos na Cobertura Geral e acompanhados à parte em Recorrência do Clamor.',
-        'Ficam fora da Taxa de Repetição do repertório principal.',
-      ],
-      [
-        'Visitantes no Relatório',
-        'Calculados pela média por culto (e % da média de público).',
-        'Evita distorcer o total com visitantes que retornam várias vezes.',
-      ],
-      [
-        'Virada de Ano (Louvores)',
-        'Em Novo Culto, conta apenas o ano da data marcada no formulário.',
-        'Dias desde a última vez comparam com a data do culto (não com hoje).',
-      ],
-      [
-        'Edição de Nome do Obreiro',
-        'Renomear em Gerenciar Obreiros atualiza todos os cultos e rascunhos.',
-        'Preserva "(Alpendre)" no Portão e sincroniza rankings e notas.',
-      ],
-      [
-        'Privacidade por Conta',
-        'Cada login enxerga somente os próprios dados na nuvem.',
-        'Igrejas devem usar um e-mail próprio para compartilhar o acesso.',
-      ],
-    ],
+    body: MANUAL_RULES.map((r) => [safeText(r.rule), safeText(r.accounting), safeText(r.reports)]),
     theme: 'grid',
     headStyles: { fillColor: COLORS.navy, textColor: COLORS.white, fontSize: 7.7, cellPadding: 2.5 },
     bodyStyles: { fontSize: 7.35, textColor: COLORS.slateDark, cellPadding: 2.2 },
@@ -1316,52 +942,13 @@ export const generateUserManualPdf = async (
   // CAPÍTULO 07 - DÚVIDAS FREQUENTES E SUPORTE
   // =========================================================================
   registerChapter(
-    '07',
-    'Dúvidas Frequentes e Suporte',
-    'Respostas objetivas para as situações mais comuns no dia a dia.',
+    MANUAL_CHAPTERS[6].id,
+    MANUAL_CHAPTERS[6].title,
+    MANUAL_CHAPTERS[6].subtitle,
     75
   );
 
-  const faqs: { q: string; a: string }[] = [
-    {
-      q: 'Preciso pedir liberação ao desenvolvedor para criar uma conta?',
-      a: 'Não. Na tela de login, basta escolher a aba "Criar conta" (com e-mail e senha) ou entrar diretamente com uma conta Google. Recomendamos utilizar um e-mail próprio da igreja para facilitar o compartilhamento entre os gestores do relatório.',
-    },
-    {
-      q: 'Esqueci a senha da conta da igreja. Como recuperar?',
-      a: 'Na aba "Entrar", toque em "Esqueci minha senha", informe o e-mail cadastrado e abra o link enviado para criar uma nova senha com segurança (verifique também a pasta de spam).',
-    },
-    {
-      q: 'Mais de uma pessoa pode lançar cultos ao mesmo tempo?',
-      a: 'Sim. Basta acessar com a mesma conta em cada aparelho e aguardar o indicador "Nuvem Conectada". A mesclagem automática une as alterações feitas em celulares diferentes sem sobrescrever o trabalho do outro.',
-    },
-    {
-      q: 'Usei o app sem internet dentro da igreja. Posso perder os dados?',
-      a: 'Não. Cada registro é salvo imediatamente na memória do próprio aparelho (LocalStorage e IndexedDB). Assim que houver conexão e login ativo, os dados são enviados à nuvem automaticamente.',
-    },
-    {
-      q: 'O aplicativo abriu desatualizado no meu celular. Como resolver?',
-      a: 'Acesse a aba Backup / Nuvem / Manual e clique em "Forçar Atualização". Esse procedimento limpa apenas o cache visual antigo do navegador, mantendo intactos todos os cultos e configurações.',
-    },
-    {
-      q: 'Por que o Relatório Pastoral mostra média de visitantes em vez da soma?',
-      a: 'Como visitantes não são identificados individualmente pelo nome, somar todas as presenças repetiria a mesma pessoa quando ela retorna em outros cultos. A média por culto oferece uma leitura muito mais fiel.',
-    },
-    {
-      q: 'Mudei o ano da data em Novo Culto e os louvores apareceram zerados. É normal?',
-      a: 'Sim. Ao lançar um culto, a contagem considera somente os louvores cantados no mesmo ano da data marcada, alinhada aos rankings e obreiros. Todos os anos anteriores continuam preservados para consulta.',
-    },
-    {
-      q: 'Se eu corrigir o nome de um obreiro, perco as contagens antigas dele?',
-      a: 'Não. Ao editar pelo ícone de lápis em Gerenciar Obreiros, o aplicativo atualiza automaticamente os cultos registrados (Portão com Alpendre, Louvor, Palavra e Culto Profético), rascunho, rankings, relatórios e observações individuais.',
-    },
-    {
-      q: 'Como guardar uma cópia extra fora do celular?',
-      a: 'Em Backup / Nuvem / Manual, toque em "Baixar Arquivo" para gerar um arquivo .json (sugestão: uma vez por mês) e armazene no Google Drive, e-mail ou computador.',
-    },
-  ];
-
-  for (const fq of faqs) {
+  for (const fq of MANUAL_FAQS) {
     const qLines = doc.splitTextToSize(safeText(fq.q), CONTENT_W - 14);
     const aLines = doc.splitTextToSize(safeText(fq.a), CONTENT_W - 14);
     const fh = qLines.length * 3.8 + aLines.length * 3.45 + 7.2;
@@ -1408,7 +995,7 @@ export const generateUserManualPdf = async (
   doc.setTextColor(203, 213, 225);
   doc.text(
     safeText(
-      `Emitido em ${dateLabel} - ${churchLabel}. Compartilhe este documento com obreiros, regentes e secretários.`
+      `Emitido em ${dateLabel}. Compartilhe este documento com obreiros, regentes e secretários.`
     ),
     MARGIN_X + 7,
     y + 12.6
@@ -1478,7 +1065,7 @@ export const generateUserManualPdf = async (
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.0);
     doc.setTextColor(...COLORS.slateMuted);
-    doc.text(churchLabel, MARGIN_X + CONTENT_W, 11.2, { align: 'right' });
+    doc.text(`EDIÇÃO v${APP_VERSION}`, MARGIN_X + CONTENT_W, 11.2, { align: 'right' });
 
     doc.setDrawColor(...COLORS.border);
     doc.setLineWidth(0.3);

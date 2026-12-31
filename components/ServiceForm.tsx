@@ -328,7 +328,33 @@ const ServiceForm: React.FC<Props> = ({
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`);
   };
 
+  const hasAnyFilledField = useMemo(() => {
+    if (draft.songs.length > 0) return true;
+    const r = draft.roles;
+    if (r?.gate?.trim()) return true;
+    if (!dateInfo.isWednesday && r?.praise?.trim()) return true;
+    if (!dateInfo.isWednesday && !dateInfo.isMonday && r?.word?.trim()) return true;
+    if (!dateInfo.isWednesday && !dateInfo.isMonday && r?.scripture?.trim()) return true;
+    if (!dateInfo.isWednesday && draft.description !== 'EBD' && r?.propheticMeeting?.trim()) return true;
+    if (draft.spiritualGifts?.hasGifts !== undefined) return true;
+    const att = draft.attendance;
+    if (att) {
+      if (
+        (att.members || 0) > 0 ||
+        (att.visitors || 0) > 0 ||
+        (att.ebdMembersAdult || 0) > 0 ||
+        (att.ebdMembersCias || 0) > 0 ||
+        (att.ebdVisitorsAdult || 0) > 0 ||
+        (att.ebdVisitorsCias || 0) > 0
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }, [draft, dateInfo.isWednesday, dateInfo.isMonday]);
+
   const handleSave = () => {
+    if (!hasAnyFilledField) return;
     const fallbackEdition = editingId ? (draft.collectionEdition || 'integrated') : 'integrated';
     const finalEntries =
       draft.songEntries && draft.songEntries.length === draft.songs.length
@@ -1420,10 +1446,15 @@ const ServiceForm: React.FC<Props> = ({
               )}
             </div>
 
-            <button onClick={handleSave} disabled={draft.songs.length === 0 && !dateInfo.isWednesday} className={`w-full py-6 rounded-3xl font-black text-sm tracking-[0.2em] transition-all active:scale-95 flex items-center justify-center gap-3 shadow-2xl mt-8 ${draft.songs.length > 0 || dateInfo.isWednesday ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-300 cursor-not-allowed'}`}>
+            <button onClick={handleSave} disabled={!hasAnyFilledField} className={`w-full py-6 rounded-3xl font-black text-sm tracking-[0.2em] transition-all active:scale-95 flex items-center justify-center gap-3 shadow-2xl mt-8 ${hasAnyFilledField ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-300 cursor-not-allowed'}`}>
               <span className="material-icons">save</span>
               {editingId ? 'ATUALIZAR' : 'SALVAR RELATÓRIO'}
             </button>
+            {!hasAnyFilledField && (
+              <p className="text-center text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-3">
+                Preencha ao menos um campo (louvor, escala, dons, texto ou frequência) para salvar.
+              </p>
+            )}
           </div>
         </div>
       </div>
